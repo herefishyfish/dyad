@@ -142,14 +142,23 @@ describe('SettingsService, ThemeTokenService & TranslatorService', () => {
     const enKeys = new Set(Object.keys(BUNDLED_TRANSLATIONS['en']));
     const missingKeys: string[] = [];
 
-    const pattern = /(?:translator\.(?:get|getAsync)|getTranslation)\(\s*['"]([a-zA-Z0-9._-]+)['"]/g;
+    const patterns = [
+      /(?:translator\.(?:get|getAsync)|getTranslation|\bt)\(\s*['"]([a-z][a-z0-9-]+)['"]/g,
+      /(?:labelKey|titleKey|descriptionKey)\s*:\s*['"]([a-z][a-z0-9-]+)['"]/g,
+      /(?:translator\.get|getTranslation|\bt)\([^);]{0,120}\?\s*['"]([a-z][a-z0-9-]+)['"]\s*:\s*['"]([a-z][a-z0-9-]+)['"]/g,
+    ];
     for (const file of sourceFiles) {
       const content = readFileSync(file, 'utf-8');
-      let match: RegExpExecArray | null;
-      while ((match = pattern.exec(content)) !== null) {
-        const key = match[1];
-        if (!enKeys.has(key)) {
-          missingKeys.push(`${key} (${file})`);
+      for (const pattern of patterns) {
+        pattern.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = pattern.exec(content)) !== null) {
+          for (let g = 1; g < match.length; g++) {
+            const key = match[g];
+            if (key && !enKeys.has(key)) {
+              missingKeys.push(`${key} (${file})`);
+            }
+          }
         }
       }
     }
