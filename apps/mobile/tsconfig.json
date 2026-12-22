@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "~/*": ["./src/*"],
+      "@dyad/core": ["../../libs/core/src/index.ts"],
+      "@dyad/core/*": ["../../libs/core/src/*"],
+      "@dyad/ui": ["../../libs/ui/src/index.ts"],
+      "@dyad/ui/*": ["../../libs/ui/src/*"]
+    }
+  },
+  "files": ["./references.d.ts", "./src/main.ts", "./src/polyfills.ts"],
+  "include": ["src/**/*.ts", "../../libs/core/src/**/*.ts", "../../libs/ui/src/**/*.ts"],
+  "exclude": ["node_modules", "platforms", "src/**/*.spec.ts", "../../libs/**/*.spec.ts"]
+}

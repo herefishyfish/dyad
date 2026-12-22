@@ -1,0 +1,28 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "types": ["vitest/globals"],
+    "paths": {
+      "@dyad/core": ["../../libs/core/src/index.ts"],
+      "@dyad/core/*": ["../../libs/core/src/*"],
+      "@dyad/ui": ["../../libs/ui/src/index.ts"],
+      "@dyad/ui/*": ["../../libs/ui/src/*"],
+      "@dyad/desktop-features/*": ["../desktop/src/app/features/*"]
+    }
+  },
+  "files": ["./src/main.ts"],
+  "include": [
+    "src/**/*.ts",
+    "../desktop/src/app/features/**/*.ts",
+    "../../libs/core/src/**/*.ts",
+    "../../libs/ui/src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src/**/*.spec.ts",
+    "../desktop/src/**/*.spec.ts",
+    "../../libs/**/*.spec.ts"
+  ]
+}

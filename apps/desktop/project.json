@@ -1,0 +1,66 @@
+{
+  "name": "desktop",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/desktop/src",
+  "projectType": "application",
+  "tags": ["scope:desktop", "type:app"],
+  "targets": {
+    "build-windows": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/desktop",
+        "command": "npx ns build windows"
+      }
+    },
+    "run-windows": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/desktop",
+        "command": "npx ns run windows"
+      }
+    },
+    "build-linux": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/build-rust-posix.sh --platform linux && (cd apps/desktop && npx ns build linux)"
+      }
+    },
+    "run-linux": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/build-rust-posix.sh --platform linux && (cd apps/desktop && npx ns run linux)"
+      }
+    },
+    "build-macos": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/build-rust-posix.sh --platform macos && (cd apps/desktop && npx ns build macos)"
+      }
+    },
+    "run-macos": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/build-rust-posix.sh --platform macos && (cd apps/desktop && npx ns run macos)"
+      }
+    },
+    "clean": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/desktop",
+        "command": "npx ns clean"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx vitest run apps/desktop"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx tsc -p apps/desktop/tsconfig.json --noEmit"
+      }
+    }
+  }
+}

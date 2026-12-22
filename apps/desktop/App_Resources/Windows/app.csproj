@@ -1,0 +1,38 @@
+<Project>
+  <ItemGroup Condition="'$(WindowsPackageType)' == 'None'">
+    <AppxManifest Remove="@(AppxManifest)" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <AppDisplayName>Dyad</AppDisplayName>
+    <AppDescription>Dyad audio player built with NativeScript, Angular, and MasonKit.</AppDescription>
+    <SplashBackgroundColor>#161822</SplashBackgroundColor>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest Condition="'$(ApplicationManifest)' == '' and Exists('$(MSBuildThisFileDirectory)app.manifest')">$(MSBuildThisFileDirectory)app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Copy tray and taskbar .ico resources into output Assets\ for Win32 LoadImageW -->
+    <Content Include="$(MSBuildThisFileDirectory)Assets\*.ico" Condition="Exists('$(MSBuildThisFileDirectory)Assets')">
+      <Link>Assets\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+
+    <!-- Conditional native Rust core DLL slot (staged in App_Resources/Windows/libs/x64 or built in crates/target) -->
+    <Content Include="$(MSBuildThisFileDirectory)libs\x64\dyad_core.dll"
+             Condition="Exists('$(MSBuildThisFileDirectory)libs\x64\dyad_core.dll')">
+      <Link>dyad_core.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildProjectDirectory)\..\..\..\..\..\crates\target\x86_64-pc-windows-msvc\release\dyad_core.dll"
+             Condition="!Exists('$(MSBuildThisFileDirectory)libs\x64\dyad_core.dll') and Exists('$(MSBuildProjectDirectory)\..\..\..\..\..\crates\target\x86_64-pc-windows-msvc\release\dyad_core.dll')">
+      <Link>dyad_core.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildProjectDirectory)\..\..\..\..\..\crates\dyad-core\target\x86_64-pc-windows-msvc\release\dyad_core.dll"
+             Condition="!Exists('$(MSBuildThisFileDirectory)libs\x64\dyad_core.dll') and !Exists('$(MSBuildProjectDirectory)\..\..\..\..\..\crates\target\x86_64-pc-windows-msvc\release\dyad_core.dll') and Exists('$(MSBuildProjectDirectory)\..\..\..\..\..\crates\dyad-core\target\x86_64-pc-windows-msvc\release\dyad_core.dll')">
+      <Link>dyad_core.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

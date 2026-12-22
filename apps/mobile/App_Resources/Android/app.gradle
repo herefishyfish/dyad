@@ -1,0 +1,14 @@
+android {
+  defaultConfig {
+    minSdkVersion 26
+    generatedDensities = []
+  }
+  sourceSets {
+    main {
+      jniLibs.srcDirs += ["$projectDir/src/main/jniLibs"]
+    }
+  }
+  aaptOptions {
+    additionalParameters "--no-version-vectors"
+  }
+}

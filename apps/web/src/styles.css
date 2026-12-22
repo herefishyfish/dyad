@@ -1,0 +1,156 @@
+/* Bundled Dyad & Icon Fonts */
+@font-face {
+  font-family: 'Open Sans';
+  font-weight: 300;
+  font-style: normal;
+  src: url('/fonts/OpenSans-Light.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Open Sans';
+  font-weight: 400;
+  font-style: normal;
+  src: url('/fonts/OpenSans-Regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Open Sans';
+  font-weight: 700;
+  font-style: normal;
+  src: url('/fonts/OpenSans-Bold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Line Awesome Free';
+  font-weight: 900;
+  font-style: normal;
+  src: url('/fonts/la-solid-900.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Line Awesome Free';
+  font-weight: 400;
+  font-style: normal;
+  src: url('/fonts/la-regular-400.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Line Awesome Brands';
+  font-weight: 400;
+  font-style: normal;
+  src: url('/fonts/la-brands-400.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Font Awesome 6 Free';
+  font-weight: 900;
+  font-style: normal;
+  src: url('/fonts/fa-solid-900.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Font Awesome 6 Free';
+  font-weight: 400;
+  font-style: normal;
+  src: url('/fonts/fa-regular-400.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Font Awesome 6 Brands';
+  font-weight: 400;
+  font-style: normal;
+  src: url('/fonts/fa-brands-400.ttf') format('truetype');
+}
+
+/* Shared Dyad theme tokens & MasonKit component stylesheet (auto-normalized via postcss-ns-to-web) */
+@import '../../../libs/ui/src/styles/dyad-tokens.css';
+
+/* Browser normalization for NativeScript / MasonKit HTML templates */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Open Sans', system-ui, -apple-system, sans-serif;
+  font-size: var(--fontsize, 13px);
+  background-color: var(--theme-main-background, #101218);
+  color: var(--theme-primary-text, #f4f6fb);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+scroll {
+  display: block;
+  overflow: auto;
+}
+
+dp-web-app,
+dp-loading-page,
+dp-welcome-page,
+dp-collection-page,
+dp-collection,
+dp-now-playing,
+dp-highlights,
+dp-cover-player,
+dp-manage-collection-page,
+dp-settings-page,
+dp-information-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.dp-app-root,
+.dp-app-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: var(--theme-main-background);
+  color: var(--theme-primary-text);
+}
+
+.dp-route-viewport {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dp-btn {
+  cursor: pointer;
+}
+
+input {
+  user-select: text;
+  outline: none;
+  border: none;
+}
+
+/* Clean themed scrollbars in Chromium/Firefox */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--theme-scroll-bars, #6366f1);
+  border-radius: 4px;
+}

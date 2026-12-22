@@ -1,0 +1,37 @@
+[package]
+name = "dyad-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Shared Rust audio, SQLite, metadata, and image engine for Dyad with C ABI exports"
+
+[lib]
+name = "dyad_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Audio decoding (MP3, FLAC, OGG/Vorbis, AAC/M4A/MP4, WAV, AIFF, ALAC, PCM) + pure-Rust Opus
+symphonia = { version = "0.6.1", features = ["all"] }
+symphonia-opus = "0.1.3"
+# Cross-platform audio output (WASAPI on Windows, CoreAudio on macOS/iOS, ALSA/AAudio on Linux/Android)
+cpal = "0.18.2"
+# Pure-Rust FFT for real-time 128-bin audio visualizer
+rustfft = "6.4.1"
+# Embedded SQLite with bundled C amalgamation (zero external DLL)
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+# Pure-Rust audio metadata read & write (ID3v1/v2, Vorbis/FLAC, Opus, MP4, WAV, AIFF)
+lofty = "0.26.0"
+# Cover & artist image resize/JPEG encode + dominant vibrant accent color extraction
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "ico", "tiff"] }
+# Serialization & base64 for clean JSON/C-ABI boundary
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+ndk-context = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+

@@ -1,0 +1,10 @@
+{
+  "name": "@dyad/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "npx webpack --config webpack.config.cjs --mode production",
+    "serve": "npx webpack serve --config webpack.config.cjs --mode development",
+    "typecheck": "npx tsc -p tsconfig.json --noEmit"
+  }
+}

@@ -1,0 +1,792 @@
+@import '../../../libs/ui/src/styles/dyad-tokens.css';
+
+/* Mobile-first touch-optimized MasonKit CSS (no :root, no ::before/::after, no :nth-child, no transition) */
+
+dp-mobile-shell,
+dp-mobile-library,
+dp-mobile-search,
+dp-mobile-playlists,
+dp-mobile-settings,
+dp-mobile-now-playing-sheet,
+dp-mobile-equalizer-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.m-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.m-top-bar {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12 16;
+  border-bottom-width: 1;
+}
+
+.m-top-brand {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10;
+}
+
+.m-top-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28;
+  height: 28;
+  border-radius: 8;
+}
+
+.m-top-title {
+  font-size: 18;
+  font-weight: 700;
+}
+
+.m-top-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4;
+}
+
+.m-icon-touch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40;
+  height: 40;
+  border-radius: 20;
+  background-color: transparent;
+}
+
+.m-content {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0;
+}
+
+.m-page {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.m-segment-bar {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-around;
+  padding: 10 12;
+  gap: 8;
+  border-bottom-width: 1;
+}
+
+.m-segment-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  padding: 8 10;
+  border-radius: 18;
+  background-color: transparent;
+}
+
+.m-segment-text {
+  font-size: 13;
+  font-weight: 600;
+}
+
+.m-list-fill {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0;
+}
+
+.m-grid-pad {
+  padding: 12;
+}
+
+.m-scroll-fill {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0;
+}
+
+.m-scroll-inner {
+  display: flex;
+  flex-direction: column;
+  padding: 8 0 24 0;
+}
+
+.m-album-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 10;
+  gap: 6;
+  border-radius: 12;
+  background-color: #1b1b1b;
+}
+
+.m-album-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 148;
+  border-radius: 8;
+  overflow: hidden;
+}
+
+.m-album-img {
+  width: 100%;
+  height: 100%;
+}
+
+.m-card-title {
+  font-size: 13;
+  font-weight: 700;
+}
+
+.m-card-sub {
+  font-size: 11;
+}
+
+.m-entity-row,
+.m-track-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8 16;
+  gap: 12;
+  width: 100%;
+  background-color: transparent;
+}
+
+.m-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44;
+  height: 44;
+  border-radius: 22;
+  flex-shrink: 0;
+}
+
+.m-avatar-text {
+  color: #ffffff;
+  font-size: 17;
+  font-weight: 700;
+}
+
+.m-genre-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40;
+  height: 40;
+  border-radius: 10;
+  flex-shrink: 0;
+}
+
+.m-track-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40;
+  height: 40;
+  border-radius: 8;
+  flex-shrink: 0;
+}
+
+.m-track-num {
+  width: 24;
+  font-size: 13;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.m-track-info {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0;
+  gap: 2;
+}
+
+.m-row-title {
+  font-size: 14;
+  font-weight: 600;
+}
+
+.m-row-sub {
+  font-size: 12;
+}
+
+.m-row-dur {
+  font-size: 12;
+  flex-shrink: 0;
+}
+
+.m-drill-bar {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 10 14;
+  gap: 10;
+  border-bottom-width: 1;
+}
+
+.m-drill-meta {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.m-drill-title {
+  font-size: 16;
+  font-weight: 700;
+}
+
+.m-drill-sub {
+  font-size: 12;
+}
+
+.m-play-pill {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6;
+  padding: 8 14;
+  border-radius: 18;
+  flex-shrink: 0;
+}
+
+.m-play-pill-text {
+  color: #ffffff;
+  font-size: 13;
+  font-weight: 700;
+}
+
+.m-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  padding: 32 24;
+  gap: 14;
+}
+
+.m-empty-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 84;
+  height: 84;
+  border-radius: 42;
+}
+
+.m-empty-title {
+  font-size: 18;
+  font-weight: 700;
+  text-align: center;
+}
+
+.m-empty-sub {
+  font-size: 13;
+  text-align: center;
+}
+
+.m-search-header {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 12 16;
+  border-bottom-width: 1;
+}
+
+.m-section-label {
+  font-size: 11;
+  font-weight: 700;
+  padding: 14 16 6 16;
+}
+
+.m-playlist-toolbar {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10;
+  padding: 12 16;
+  border-bottom-width: 1;
+}
+
+.m-text-input {
+  flex-grow: 1;
+  height: 38;
+  padding: 0 12;
+  border-radius: 8;
+  background-color: #242424;
+  color: #ffffff;
+  font-size: 14;
+}
+
+.m-settings-inner {
+  display: flex;
+  flex-direction: column;
+  padding: 8 16 32 16;
+  gap: 10;
+}
+
+.m-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14;
+  gap: 12;
+  border-radius: 12;
+  border-width: 1;
+}
+
+.m-card-heading {
+  font-size: 14;
+  font-weight: 700;
+}
+
+.m-theme-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8;
+}
+
+.m-theme-chip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8;
+  padding: 7 10;
+  border-radius: 10;
+  border-width: 1;
+  background-color: transparent;
+}
+
+.m-theme-swatch {
+  width: 14;
+  height: 14;
+  border-radius: 7;
+}
+
+.m-theme-name {
+  font-size: 12;
+  font-weight: 600;
+}
+
+.m-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10;
+}
+
+.m-action-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12;
+  padding: 6 0;
+  background-color: transparent;
+}
+
+.m-lang-wrap {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6;
+}
+
+.m-lang-pill {
+  padding: 6 10;
+  border-radius: 14;
+  border-width: 1;
+  background-color: transparent;
+}
+
+.m-lang-text {
+  font-size: 12;
+}
+
+/* Sticky Mini-Player Bar */
+.m-mini-player {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  border-top-width: 1;
+}
+
+.m-mini-progress-track {
+  width: 100%;
+  height: 2;
+  background-color: #303030;
+}
+
+.m-mini-progress-fill {
+  height: 2;
+}
+
+.m-mini-body {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8 12;
+  gap: 8;
+}
+
+.m-mini-tap-area {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0;
+  gap: 10;
+  background-color: transparent;
+}
+
+.m-mini-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42;
+  height: 42;
+  border-radius: 8;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.m-mini-img {
+  width: 100%;
+  height: 100%;
+}
+
+.m-mini-title {
+  font-size: 13;
+  font-weight: 700;
+}
+
+.m-mini-artist {
+  font-size: 11;
+}
+
+.m-mini-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Bottom Navigation Bar */
+.m-bottom-nav {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-around;
+  height: 60;
+  border-top-width: 1;
+}
+
+.m-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  height: 100%;
+  gap: 3;
+  background-color: transparent;
+}
+
+.m-nav-label {
+  font-size: 11;
+  font-weight: 600;
+}
+
+/* Full-Screen Now Playing Touch Sheet */
+.m-np-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12 20 20 20;
+  gap: 12;
+}
+
+.m-np-header {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.m-np-header-title {
+  font-size: 12;
+  font-weight: 700;
+}
+
+.m-np-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  min-height: 200;
+}
+
+.m-np-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 280;
+  height: 280;
+  border-radius: 18;
+  overflow: hidden;
+}
+
+.m-np-art-img {
+  width: 100%;
+  height: 100%;
+}
+
+.m-np-lyrics-scroll {
+  width: 100%;
+  height: 280;
+}
+
+.m-np-lyrics-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10;
+  padding: 12 8;
+}
+
+.m-lyric-line {
+  padding: 4 0;
+  background-color: transparent;
+}
+
+.m-lyric-text {
+  font-size: 16;
+  font-weight: 600;
+  text-align: center;
+}
+
+.m-np-lyrics-plain {
+  font-size: 15;
+  text-align: center;
+}
+
+.m-np-lyrics-empty {
+  font-size: 14;
+  text-align: center;
+  padding: 40 0;
+}
+
+.m-np-meta-row {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12;
+}
+
+.m-np-meta-text {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0;
+  gap: 2;
+}
+
+.m-np-title {
+  font-size: 20;
+  font-weight: 700;
+}
+
+.m-np-artist {
+  font-size: 14;
+}
+
+.m-np-feedback {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.m-np-rating-row {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10;
+}
+
+.m-np-album {
+  font-size: 12;
+}
+
+.m-np-scrubber {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 4;
+}
+
+.m-np-times {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.m-time-text {
+  font-size: 11;
+}
+
+.m-np-controls {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-around;
+  padding: 8 0;
+}
+
+.m-np-play-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64;
+  height: 64;
+  border-radius: 32;
+}
+
+.m-np-actions {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-around;
+  padding-top: 6;
+}
+
+.m-np-action-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6;
+  padding: 8 12;
+  border-radius: 16;
+  background-color: transparent;
+}
+
+.m-np-action-label {
+  font-size: 12;
+  font-weight: 600;
+}
+
+/* 10-Band Equalizer Sheet */
+.m-eq-body {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 12 16;
+  gap: 12;
+}
+
+.m-eq-top-row {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.m-eq-presets {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 6;
+}
+
+.m-preset-pill {
+  padding: 5 10;
+  border-radius: 12;
+  border-width: 1;
+  background-color: transparent;
+}
+
+.m-preset-text {
+  font-size: 11;
+  font-weight: 600;
+}
+
+.m-eq-bands {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 4;
+  padding-top: 6;
+}
+
+.m-eq-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-grow: 1;
+  gap: 4;
+}
+
+.m-eq-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  height: 150;
+}
+
+.m-eq-db,
+.m-eq-freq {
+  font-size: 10;
+}

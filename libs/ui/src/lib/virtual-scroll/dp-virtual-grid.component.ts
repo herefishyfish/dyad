@@ -1,0 +1,291 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ContentChild,
+  ElementRef,
+  EventEmitter,
+  Input,
+  NO_ERRORS_SCHEMA,
+  Output,
+  TemplateRef,
+  ViewChild,
+  computed,
+  signal,
+} from '@angular/core';
+import { measureElementRect } from '../utils/mason-helpers';
+import {
+  VirtualGridRange,
+  VirtualScrollAlign,
+  computeGridScrollOffsetForIndex,
+  computeVirtualGridRange,
+} from './virtual-scroll.math';
+
+export interface DpVirtualGridItemContext<T> {
+  $implicit: T;
+  index: number;
+}
+
+export interface DpVirtualGridRow<T> {
+  rowIndex: number;
+  cells: Array<{ item: T; index: number; trackKey: unknown }>;
+}
+
+/**
+ * Windowed virtualized grid built over MasonKit `<scroll>`.
+ * Renders only visible + overscan rows of fixed-size tiles (Albums, Artists, Playlists).
+ */
+@Component({
+  selector: 'dp-virtual-grid',
+  standalone: true,
+  imports: [NgTemplateOutlet],
+  schemas: [NO_ERRORS_SCHEMA],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <scroll
+      #scrollHost
+      class="dp-virtual-scroll"
+      (scroll)="onScroll($event)"
+      (layoutChanged)="onLayoutChanged()"
+    >
+      <div class="dp-virtual-content">
+        @if (range().topSpacer > 0) {
+          <div class="dp-virtual-spacer" [style.height.px]="range().topSpacer"></div>
+        }
+
+        @for (row of visibleRows(); track row.rowIndex) {
+          <div
+            class="dp-virtual-grid-row"
+            [style.height.px]="itemHeightSignal()"
+            [style.marginBottom.px]="gapSignal()"
+            [style.gap.px]="gapSignal()"
+          >
+            @for (cell of row.cells; track cell.trackKey) {
+              <div
+                class="dp-virtual-grid-cell"
+                [style.width.px]="itemWidthSignal()"
+                [style.height.px]="itemHeightSignal()"
+              >
+                @if (itemTemplate) {
+                  <ng-container
+                    [ngTemplateOutlet]="itemTemplate"
+                    [ngTemplateOutletContext]="{ $implicit: cell.item, index: cell.index }"
+                  />
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (range().bottomSpacer > 0) {
+          <div class="dp-virtual-spacer" [style.height.px]="range().bottomSpacer"></div>
+        }
+      </div>
+    </scroll>
+  `,
+})
+export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
+  @ViewChild('scrollHost') scrollHostRef?: ElementRef<any>;
+  @ContentChild(TemplateRef) itemTemplate?: TemplateRef<DpVirtualGridItemContext<T>>;
+
+  private readonly itemsSignal = signal<readonly T[]>([]);
+  readonly itemWidthSignal = signal<number>(140);
+  readonly itemHeightSignal = signal<number>(186);
+  readonly gapSignal = signal<number>(12);
+  private readonly overscanRowsSignal = signal<number>(2);
+  private readonly scrollTopSignal = signal<number>(0);
+  private readonly viewportHeightSignal = signal<number>(540);
+  private readonly viewportWidthSignal = signal<number>(760);
+  private readonly trackByFnSignal = signal<((index: number, item: T) => unknown) | null>(null);
+
+  @Input()
+  set items(value: readonly T[] | null | undefined) {
+    this.itemsSignal.set(value ?? []);
+  }
+  get items(): readonly T[] {
+    return this.itemsSignal();
+  }
+
+  @Input()
+  set itemWidth(value: number) {
+    const parsed = Number(value);
+    this.itemWidthSignal.set(Number.isFinite(parsed) && parsed > 0 ? parsed : 140);
+  }
+  get itemWidth(): number {
+    return this.itemWidthSignal();
+  }
+
+  @Input()
+  set itemHeight(value: number) {
+    const parsed = Number(value);
+    this.itemHeightSignal.set(Number.isFinite(parsed) && parsed > 0 ? parsed : 186);
+  }
+  get itemHeight(): number {
+    return this.itemHeightSignal();
+  }
+
+  @Input()
+  set gap(value: number) {
+    const parsed = Number(value);
+    this.gapSignal.set(Number.isFinite(parsed) && parsed >= 0 ? parsed : 12);
+  }
+  get gap(): number {
+    return this.gapSignal();
+  }
+
+  @Input()
+  set overscanRows(value: number) {
+    const parsed = Number(value);
+    this.overscanRowsSignal.set(Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 2);
+  }
+  get overscanRows(): number {
+    return this.overscanRowsSignal();
+  }
+
+  @Input()
+  set viewportWidth(value: number) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      this.viewportWidthSignal.set(parsed);
+    }
+  }
+
+  @Input()
+  set viewportHeight(value: number) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      this.viewportHeightSignal.set(parsed);
+    }
+  }
+
+  @Input()
+  set trackBy(fn: ((index: number, item: T) => unknown) | null | undefined) {
+    this.trackByFnSignal.set(fn ?? null);
+  }
+
+  @Output() readonly visibleRangeChange = new EventEmitter<VirtualGridRange>();
+  @Output() readonly scrolled = new EventEmitter<number>();
+
+  readonly range = computed<VirtualGridRange>(() =>
+    computeVirtualGridRange({
+      itemCount: this.itemsSignal().length,
+      itemWidth: this.itemWidthSignal(),
+      itemHeight: this.itemHeightSignal(),
+      gap: this.gapSignal(),
+      scrollTop: this.scrollTopSignal(),
+      viewportHeight: this.viewportHeightSignal(),
+      viewportWidth: this.viewportWidthSignal(),
+      overscanRows: this.overscanRowsSignal(),
+    }),
+  );
+
+  readonly visibleRows = computed<DpVirtualGridRow<T>[]>(() => {
+    const items = this.itemsSignal();
+    const { columns, startRow, endRow } = this.range();
+    const trackByFn = this.trackByFnSignal();
+    const rows: DpVirtualGridRow<T>[] = [];
+
+    for (let r = startRow; r < endRow; r++) {
+      const cells: DpVirtualGridRow<T>['cells'] = [];
+      const rowStart = r * columns;
+      const rowEnd = Math.min(items.length, rowStart + columns);
+      for (let i = rowStart; i < rowEnd; i++) {
+        const item = items[i];
+        cells.push({
+          item,
+          index: i,
+          trackKey: trackByFn ? trackByFn(i, item) : i,
+        });
+      }
+      if (cells.length > 0) {
+        rows.push({ rowIndex: r, cells });
+      }
+    }
+
+    return rows;
+  });
+
+  ngAfterViewInit(): void {
+    this.measureViewport();
+  }
+
+  onLayoutChanged(): void {
+    this.measureViewport();
+  }
+
+  onScroll(event?: any): void {
+    const host = this.scrollHostRef?.nativeElement ?? event?.object ?? event?.target;
+    const nextScrollTop =
+      typeof host?.scrollTop === 'number'
+        ? host.scrollTop
+        : typeof event?.scrollY === 'number'
+          ? event.scrollY
+          : this.scrollTopSignal();
+
+    this.measureViewport();
+
+    if (nextScrollTop !== this.scrollTopSignal()) {
+      this.scrollTopSignal.set(Math.max(0, nextScrollTop));
+      this.scrolled.emit(this.scrollTopSignal());
+      this.visibleRangeChange.emit(this.range());
+    }
+  }
+
+  scrollToIndex(index: number, align: VirtualScrollAlign = 'start'): void {
+    const currentRange = this.range();
+    const offset = computeGridScrollOffsetForIndex(
+      index,
+      this.itemsSignal().length,
+      currentRange.columns,
+      this.itemHeightSignal(),
+      this.gapSignal(),
+      this.viewportHeightSignal(),
+      align,
+      this.scrollTopSignal(),
+    );
+    this.scrollToOffset(offset);
+  }
+
+  scrollToTop(): void {
+    this.scrollToOffset(0);
+  }
+
+  scrollToOffset(offset: number): void {
+    const safeOffset = Math.max(0, offset);
+    this.scrollTopSignal.set(safeOffset);
+    const host = this.scrollHostRef?.nativeElement;
+    if (host) {
+      if (typeof host.scrollTo === 'function') {
+        host.scrollTo({ top: safeOffset, left: 0, behavior: 'instant' });
+      } else if ('scrollTop' in host) {
+        host.scrollTop = safeOffset;
+      }
+    }
+    this.scrolled.emit(safeOffset);
+    this.visibleRangeChange.emit(this.range());
+  }
+
+  private measureViewport(): void {
+    const host = this.scrollHostRef?.nativeElement;
+    if (!host) {
+      return;
+    }
+    const rect = measureElementRect(host);
+    const width = host.clientWidth || rect.width;
+    const height = host.clientHeight || rect.height;
+    let changed = false;
+
+    if (width > 0 && width !== this.viewportWidthSignal()) {
+      this.viewportWidthSignal.set(width);
+      changed = true;
+    }
+    if (height > 0 && height !== this.viewportHeightSignal()) {
+      this.viewportHeightSignal.set(height);
+      changed = true;
+    }
+    if (changed) {
+      this.visibleRangeChange.emit(this.range());
+    }
+  }
+}

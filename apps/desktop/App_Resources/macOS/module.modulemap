@@ -1,0 +1,10 @@
+module DyadMacBridge {
+    header "src/DyadMacBridge.h"
+    export *
+
+    link "dyad_core"
+    link framework "AppKit"
+    link framework "Foundation"
+    link framework "MediaPlayer"
+    link framework "UniformTypeIdentifiers"
+}

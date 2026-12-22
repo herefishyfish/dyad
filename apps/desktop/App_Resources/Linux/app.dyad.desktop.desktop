@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Dyad
+GenericName=Audio Player
+Comment=An audio player that tries to make organizing and listening to music as simple and pretty as possible
+Exec=dyad %U
+Icon=app.dyad.desktop
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/opus;audio/mp4;audio/x-m4a;audio/wav;audio/x-wav;audio/aiff;audio/x-mpegurl;
+StartupWMClass=dyad
+StartupNotify=true

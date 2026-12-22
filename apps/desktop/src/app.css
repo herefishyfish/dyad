@@ -1,0 +1,28 @@
+@import '../../../libs/ui/src/styles/dyad-tokens.css';
+
+.dp-app-root {
+  width: 100%;
+  height: 100%;
+  background-color: var(--theme-main-background);
+  color: var(--theme-primary-text);
+  font-family: 'Open Sans', sans-serif;
+}
+
+.dp-app-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: var(--theme-main-background);
+  color: var(--theme-primary-text);
+}
+
+.dp-route-viewport {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  min-height: 0;
+  background-color: var(--theme-main-background);
+}
