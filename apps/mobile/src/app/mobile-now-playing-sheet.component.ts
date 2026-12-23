@@ -215,22 +215,27 @@ import {
           <div class="m-list-fill">
             <dp-virtual-list [items]="playbackState().queue" [itemHeight]="60">
               <ng-template let-track>
-                <div class="dp-btn m-track-row" (tap)="playQueued(track)">
-                  <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
-                    @if (track.artworkId) {
-                      <img class="m-mini-img" [src]="track.artworkId" />
-                    } @else {
-                      <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                <div class="m-track-row">
+                  <div class="dp-btn m-track-row-main" (tap)="playQueued(track)">
+                    <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
+                      @if (track.artworkId) {
+                        <img class="m-mini-img" [src]="track.artworkId" />
+                      } @else {
+                        <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                      }
+                    </div>
+                    <div class="m-track-info">
+                      <span class="m-row-title" [style.color]="currentTrack()?.path === track.path ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
+                      <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
+                    </div>
+                    @if (currentTrack()?.path === track.path) {
+                      <dp-playback-indicator [isPlaying]="playbackState().canPause" [color]="state.accentColor()" />
                     }
+                    <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                   </div>
-                  <div class="m-track-info">
-                    <span class="m-row-title" [style.color]="currentTrack()?.path === track.path ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
+                  <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
+                    <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
                   </div>
-                  @if (currentTrack()?.path === track.path) {
-                    <dp-playback-indicator [isPlaying]="playbackState().canPause" [color]="state.accentColor()" />
-                  }
-                  <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                 </div>
               </ng-template>
             </dp-virtual-list>
@@ -595,6 +600,11 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
 
   playQueued(track: TrackModel): void {
     void this.state.playback.playQueuedTrackAsync(track);
+  }
+
+  openTrackMenu(track: TrackModel, event?: any): void {
+    event?.stopPropagation?.();
+    this.state.openTrackMenu(track);
   }
 
   private clearPauseSettleTimer(): void {

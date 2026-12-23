@@ -146,4 +146,26 @@ fn ffi_sqlite_metadata_image_and_audio_roundtrip() {
         assert_eq!(dyad_audio_stop(eng), 0);
         dyad_audio_destroy(eng);
     }
+
+    // 5. Sync Server C ABI (start on ephemeral port 0, status JSON, stop)
+    unsafe {
+        let sync_db_path = cstr(dir.path().join("ffi.db").to_str().unwrap());
+        let cache_dir = cstr(dir.path().to_str().unwrap());
+        let pin = cstr("4321");
+
+        let before = take_string(dyad_sync_server_status_json());
+        assert!(before.contains(r#""running":false"#), "before={before}");
+
+        assert_eq!(
+            dyad_sync_server_start(sync_db_path.as_ptr(), cache_dir.as_ptr(), 0, pin.as_ptr()),
+            0
+        );
+        let running = take_string(dyad_sync_server_status_json());
+        assert!(running.contains(r#""running":true"#), "running={running}");
+        assert!(running.contains(r#""requiresPin":true"#), "running={running}");
+
+        assert_eq!(dyad_sync_server_stop(), 0);
+        let after = take_string(dyad_sync_server_status_json());
+        assert!(after.contains(r#""running":false"#), "after={after}");
+    }
 }

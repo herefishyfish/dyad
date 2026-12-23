@@ -111,17 +111,22 @@ import {
         <div class="m-list-fill" #drillTrackList>
           <dp-virtual-list [items]="drillTracks()" [itemHeight]="60">
             <ng-template let-track>
-              <div class="dp-btn m-track-row" (tap)="playTrack(drillTracks(), track, $event)">
-                @if (isCurrentTrack(track)) {
-                  <dp-playback-indicator [isPlaying]="state.playback.state().canPause" [color]="state.accentColor()" />
-                } @else {
-                  <span class="m-track-num" [style.color]="state.secondaryText()">{{ track.trackNumber || '•' }}</span>
-                }
-                <div class="m-track-info">
-                  <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                  <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
+              <div class="m-track-row">
+                <div class="dp-btn m-track-row-main" (tap)="playTrack(drillTracks(), track, $event)">
+                  @if (isCurrentTrack(track)) {
+                    <dp-playback-indicator [isPlaying]="state.playback.state().canPause" [color]="state.accentColor()" />
+                  } @else {
+                    <span class="m-track-num" [style.color]="state.secondaryText()">{{ track.trackNumber || '•' }}</span>
+                  }
+                  <div class="m-track-info">
+                    <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
+                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
+                  </div>
+                  <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                 </div>
-                <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
+                <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
+                  <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
+                </div>
               </div>
             </ng-template>
           </dp-virtual-list>
@@ -148,8 +153,25 @@ import {
           />
         </div>
       } @else {
+        <!-- Pull-to-refresh status indicator -->
+        @if (pullDistance() > 8 || state.indexer.isIndexing()) {
+          <div class="m-pull-banner" [style.backgroundColor]="state.cardBg()" [style.borderBottomColor]="state.borderColor()">
+            <dp-icon
+              name="las la-sync"
+              [size]="16"
+              [color]="pullReady() || state.indexer.isIndexing() ? state.accentColor() : state.secondaryText()"
+            />
+            <span
+              class="m-pull-text"
+              [style.color]="pullReady() || state.indexer.isIndexing() ? state.accentColor() : state.secondaryText()"
+            >
+              {{ state.indexer.isIndexing() ? 'Scanning library...' : pullReady() ? 'Release to refresh library' : 'Pull down to refresh' }}
+            </span>
+          </div>
+        }
+
         <!-- Active Library Segment -->
-        <div class="m-list-fill" #segmentContent>
+        <div class="m-list-fill" #segmentContent (pan)="onLibraryPan($event)">
         @switch (state.librarySegment()) {
           @case ('albums') {
             <div class="m-list-fill m-grid-pad">
@@ -158,6 +180,7 @@ import {
                 [itemWidth]="state.albumCardWidth()"
                 [itemHeight]="state.albumCardHeight()"
                 [gap]="12"
+                (scrolled)="onListScrolled($event)"
               >
                 <ng-template let-album>
                   <div class="dp-btn m-album-card" [style.backgroundColor]="state.cardBg()" (tap)="openAlbum(album, albumArt, $event)">
@@ -185,7 +208,7 @@ import {
 
           @case ('artists') {
             <div class="m-list-fill">
-              <dp-virtual-list [items]="state.artists()" [itemHeight]="62">
+              <dp-virtual-list [items]="state.artists()" [itemHeight]="62" (scrolled)="onListScrolled($event)">
                 <ng-template let-artist>
                   <div class="dp-btn m-entity-row" (tap)="openArtist(artist, artistAvatar, $event)">
                     <div #artistAvatar class="m-avatar" [style.backgroundColor]="state.colorForKey(artist.name)">
@@ -218,26 +241,31 @@ import {
               />
             </div>
             <div class="m-list-fill">
-              <dp-virtual-list [items]="state.tracks()" [itemHeight]="60">
+              <dp-virtual-list [items]="state.tracks()" [itemHeight]="60" (scrolled)="onListScrolled($event)">
                 <ng-template let-track>
-                  <div class="dp-btn m-track-row" (tap)="playTrack(state.tracks(), track, $event)">
-                    <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
-                      @if (track.artworkId) {
-                        <img class="m-mini-img" [src]="track.artworkId" />
-                      } @else if (isCurrentTrack(track)) {
-                        <dp-playback-indicator [isPlaying]="state.playback.state().canPause" color="#ffffff" />
-                      } @else {
-                        <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                  <div class="m-track-row">
+                    <div class="dp-btn m-track-row-main" (tap)="playTrack(state.tracks(), track, $event)">
+                      <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
+                        @if (track.artworkId) {
+                          <img class="m-mini-img" [src]="track.artworkId" />
+                        } @else if (isCurrentTrack(track)) {
+                          <dp-playback-indicator [isPlaying]="state.playback.state().canPause" color="#ffffff" />
+                        } @else {
+                          <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                        }
+                      </div>
+                      <div class="m-track-info">
+                        <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
+                        <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }} · {{ track.albumTitle }}</span>
+                      </div>
+                      @if (isCurrentTrack(track)) {
+                        <dp-playback-indicator [isPlaying]="state.playback.state().canPause" [color]="state.accentColor()" />
                       }
+                      <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                     </div>
-                    <div class="m-track-info">
-                      <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                      <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }} · {{ track.albumTitle }}</span>
+                    <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
+                      <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
                     </div>
-                    @if (isCurrentTrack(track)) {
-                      <dp-playback-indicator [isPlaying]="state.playback.state().canPause" [color]="state.accentColor()" />
-                    }
-                    <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                   </div>
                 </ng-template>
               </dp-virtual-list>
@@ -246,7 +274,7 @@ import {
 
           @case ('genres') {
             <div class="m-list-fill">
-              <dp-virtual-list [items]="state.genres()" [itemHeight]="58">
+              <dp-virtual-list [items]="state.genres()" [itemHeight]="58" (scrolled)="onListScrolled($event)">
                 <ng-template let-genre>
                   <div class="dp-btn m-entity-row" (tap)="openGenre(genre, genreBadge, $event)">
                     <div #genreBadge class="m-genre-badge" [style.backgroundColor]="state.colorForKey(genre.name)">
@@ -278,6 +306,8 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
   private pendingDrillFromRect: ScreenRect | null = null;
   private lastDrillTitle = '';
   private lastSegment: MobileLibrarySegment | null = null;
+  private currentScrollTop = 0;
+  private pullTracking = false;
 
   readonly segments: ReadonlyArray<{ id: MobileLibrarySegment; label: string }> = [
     { id: 'albums', label: 'Albums' },
@@ -290,6 +320,8 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
   readonly drillSubtitle = signal<string>('');
   readonly drillArtwork = signal<string>('');
   readonly drillTracks = signal<TrackModel[]>([]);
+  readonly pullDistance = signal<number>(0);
+  readonly pullReady = computed<boolean>(() => this.pullDistance() >= 64);
 
   readonly currentTrackPath = computed(() => this.state.playback.state().currentTrack?.path ?? '');
 
@@ -318,10 +350,24 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
     effect(() => {
       const seg = this.state.librarySegment();
       const contentEl = this.segmentContentRef();
+      this.currentScrollTop = 0;
+      this.pullDistance.set(0);
       if (this.lastSegment !== null && this.lastSegment !== seg && contentEl) {
         animateSlideFadeIn(contentEl, 8, 180);
       }
       this.lastSegment = seg;
+    });
+
+    // Honor Go to Album / Go to Artist navigation requests from Track Action Sheet
+    effect(() => {
+      const target = this.state.pendingLibraryTarget();
+      if (!target) return;
+      this.state.pendingLibraryTarget.set(null);
+      if (target.kind === 'album') {
+        this.openAlbum(target.album);
+      } else if (target.kind === 'artist') {
+        this.openArtist(target.artist);
+      }
     });
   }
 
@@ -387,6 +433,55 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
 
   playTrack(list: readonly TrackModel[], track: TrackModel, event?: unknown): void {
     this.state.handleTrackTap(list, track, event);
+  }
+
+  openTrackMenu(track: TrackModel, event?: any): void {
+    event?.stopPropagation?.();
+    this.state.openTrackMenu(track);
+  }
+
+  onListScrolled(scrollTop: number): void {
+    this.currentScrollTop = Math.max(0, Number(scrollTop) || 0);
+    if (this.currentScrollTop > 2 && this.pullDistance() > 0) {
+      this.pullTracking = false;
+      this.pullDistance.set(0);
+    }
+  }
+
+  onLibraryPan(args: any): void {
+    if (this.state.indexer.isIndexing()) {
+      return;
+    }
+    const gestureState = Number(args?.state ?? 0);
+    const dx = Number(args?.deltaX ?? 0);
+    const dy = Number(args?.deltaY ?? 0);
+
+    if (gestureState === 1) {
+      this.pullTracking = this.currentScrollTop <= 2;
+      this.pullDistance.set(0);
+      return;
+    }
+
+    if (gestureState === 2) {
+      if (!this.pullTracking) return;
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy) * 1.1) {
+        if (this.pullDistance() > 0) {
+          this.pullDistance.set(0);
+        }
+        return;
+      }
+      this.pullDistance.set(Math.min(96, Math.round(dy * 0.65)));
+      return;
+    }
+
+    if (gestureState === 3 || gestureState === 4) {
+      const shouldRefresh = this.pullTracking && this.pullDistance() >= 64;
+      this.pullTracking = false;
+      this.pullDistance.set(0);
+      if (shouldRefresh) {
+        void this.state.scanLibraryAsync(false);
+      }
+    }
   }
 
   playDrillAll(event?: unknown): void {

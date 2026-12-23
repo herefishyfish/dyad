@@ -1,3 +1,4 @@
+import { Utils, isAndroid } from '@nativescript/core';
 import { Observable, Subject } from 'rxjs';
 import {
   AudioOutputDevice,
@@ -140,10 +141,24 @@ export class MobileAudioEngineAdapter implements IAudioEngine {
     }
   }
 
+  private requestAndroidAudioFocusEagerly(): void {
+    if (!isAndroid) return;
+    try {
+      const ctrl = (globalThis as any)?.com?.dyad?.audio?.DyadMediaController;
+      const ctx = Utils?.android?.getApplicationContext?.();
+      if (ctrl && typeof ctrl.requestAudioFocus === 'function' && ctx) {
+        ctrl.requestAudioFocus(ctx);
+      }
+    } catch {
+      // Ignore outside native Android runtime
+    }
+  }
+
   async playAsync(filePath: string, replayGainMultiplier = 1.0): Promise<void> {
     this._replayGainMultiplier = replayGainMultiplier;
     const rust = this.ensureRustHandle();
     if (rust) {
+      this.requestAndroidAudioFocusEagerly();
       const rc = rust.jni.nativeAudioPlay(rust.handle, filePath, replayGainMultiplier);
       if (rc !== 0) {
         const error = readLastJniError(rust.jni, `Failed to play ${filePath}`);
@@ -199,6 +214,7 @@ export class MobileAudioEngineAdapter implements IAudioEngine {
   async resumeAsync(): Promise<void> {
     const rust = this.ensureRustHandle();
     if (rust) {
+      this.requestAndroidAudioFocusEagerly();
       rust.jni.nativeAudioResume(rust.handle);
       this.startPolling();
       this.pollStatusNow();

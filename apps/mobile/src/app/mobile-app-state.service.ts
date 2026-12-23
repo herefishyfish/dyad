@@ -21,6 +21,7 @@ import {
   DataDelimiter,
   DatabaseMigrator,
   EqualizerService,
+  Folder,
   FolderRepository,
   FormatHelper,
   Genre,
@@ -37,6 +38,7 @@ import {
   Playlist,
   PlaylistFolder,
   PlaylistService,
+  RemoteLibraryService,
   SearchHelper,
   SearchService,
   SettingsService,
@@ -49,6 +51,9 @@ import {
 
 export type MobileNavTab = 'library' | 'search' | 'playlists' | 'settings';
 export type MobileLibrarySegment = 'albums' | 'artists' | 'tracks' | 'genres';
+export type MobileLibraryNavigationTarget =
+  | { kind: 'album'; album: Album }
+  | { kind: 'artist'; artist: Artist };
 
 const FALLBACK_COLORS = ['#7c3aed', '#06b6d4', '#6366f1', '#8b5cf6', '#0ea5e9', '#a855f7'];
 
@@ -112,6 +117,9 @@ export class MobileAppStateService {
   readonly nowPlayingHeroRect = signal<ScreenRect | null>(null);
   readonly queueOpen = signal<boolean>(false);
   readonly equalizerOpen = signal<boolean>(false);
+  readonly remoteOpen = signal<boolean>(false);
+  readonly trackMenuTrack = signal<TrackModel | null>(null);
+  readonly pendingLibraryTarget = signal<MobileLibraryNavigationTarget | null>(null);
   readonly useWaveScrubber = signal<boolean>(false);
   readonly initialized = signal<boolean>(false);
 
@@ -132,11 +140,13 @@ export class MobileAppStateService {
 
   private libraryBackHandler: (() => boolean) | null = null;
   private playlistBackHandler: (() => boolean) | null = null;
+  private remoteBackHandler: (() => boolean) | null = null;
   private nowPlayingCloseHandler: (() => void) | null = null;
   private miniThumbEl: unknown = null;
   private androidPermissionsRequested = false;
 
   readonly tracks = signal<TrackModel[]>([]);
+  readonly watchedFolders = signal<Folder[]>([]);
   readonly playlists = signal<Playlist[]>([]);
   readonly playlistFolders = signal<PlaylistFolder[]>([]);
   readonly currentLyrics = signal<LyricsModel | null>(null);
@@ -220,6 +230,7 @@ export class MobileAppStateService {
     readonly lyricsService: LyricsService,
     readonly searchService: SearchService,
     readonly notificationService: NotificationService,
+    readonly remoteLibrary: RemoteLibraryService,
     private readonly migrator: DatabaseMigrator,
     private readonly folderRepository: FolderRepository,
     private readonly trackRepository: TrackRepository,
@@ -255,6 +266,15 @@ export class MobileAppStateService {
     );
 
     await this.settings.initializeAsync();
+    // Hydrate remote server config from persisted settings after async initialization
+    const savedSettings = this.settings.settings();
+    this.remoteLibrary.saveConfig({
+      type: savedSettings.remoteServerType === 'subsonic' ? 'subsonic' : 'dyad',
+      url: savedSettings.remoteServerUrl ?? '',
+      pin: savedSettings.remoteServerPin ?? '',
+      username: savedSettings.remoteServerUsername ?? '',
+      password: savedSettings.remoteServerPassword ?? '',
+    });
     // Lock software volume to unity gain so Android hardware volume buttons get full 0 dB dynamic range
     this.playback.setVolume(1.0);
     this.appearance.refreshThemes();
@@ -278,6 +298,7 @@ export class MobileAppStateService {
         this.folderRepository.addFolder(musicDir, 1);
       }
     }
+    this.reloadWatchedFolders();
 
     this.playback.playbackStarted$.subscribe(({ track }) => {
       void this.loadLyricsForTrackAsync(track);
@@ -307,6 +328,195 @@ export class MobileAppStateService {
     if (this.settings.get('refreshCollectionAutomatically')) {
       void this.scanLibraryAsync(false);
     }
+  }
+
+  reloadWatchedFolders(): void {
+    this.watchedFolders.set(this.folderRepository.getFolders());
+  }
+
+  async addWatchedFolderAsync(folderPath: string): Promise<boolean> {
+    const trimmed = (folderPath ?? '').trim();
+    if (!trimmed) return false;
+    const normalized = trimmed.length > 1 ? trimmed.replace(/[\\/]+$/, '') : trimmed;
+    const existing = this.folderRepository
+      .getFolders()
+      .find((f) => f.safePath === normalized.toLowerCase());
+    if (existing) {
+      await this.showToastAsync('Folder is already in your library', {
+        icon: 'las la-folder',
+        severity: 'info',
+        autoDismissMs: 2500,
+      });
+      return false;
+    }
+    this.folderRepository.addFolder(normalized, 1);
+    this.reloadWatchedFolders();
+    await this.showToastAsync(`Added folder: ${normalized}`, {
+      icon: 'las la-folder-open',
+      severity: 'success',
+      autoDismissMs: 2500,
+    });
+    void this.scanLibraryAsync(false);
+    return true;
+  }
+
+  async removeWatchedFolderAsync(folderId: number): Promise<void> {
+    const folders = this.folderRepository.getFolders();
+    if (folders.length <= 1) {
+      await this.showToastAsync('Keep at least one library folder', {
+        icon: 'las la-info-circle',
+        severity: 'warning',
+        autoDismissMs: 2500,
+      });
+      return;
+    }
+    this.folderRepository.deleteFolder(folderId);
+    this.reloadWatchedFolders();
+    this.reloadLibraryFromDb();
+    await this.showToastAsync('Removed folder from library', {
+      icon: 'las la-trash',
+      severity: 'info',
+      autoDismissMs: 2500,
+    });
+    void this.scanLibraryAsync(false);
+  }
+
+  openTrackMenu(track: TrackModel): void {
+    const latest = this.tracks().find((t) => t.id === track.id && t.path === track.path) ?? track;
+    this.trackMenuTrack.set(latest);
+  }
+
+  closeTrackMenu(): void {
+    this.trackMenuTrack.set(null);
+  }
+
+  playNext(track: TrackModel): void {
+    const beforeQueue = this.playback.playbackQueue;
+    const current = this.playback.currentTrack;
+    this.playback.addTracksToQueue([track]);
+    const afterQueue = this.playback.playbackQueue;
+    const newIndex = afterQueue.length - 1;
+    if (current) {
+      const currentIdx = beforeQueue.findIndex((t) => t.path === current.path);
+      const targetIdx = currentIdx >= 0 ? currentIdx + 1 : 0;
+      if (newIndex > targetIdx) {
+        this.playback.reorderQueue(newIndex, targetIdx);
+      }
+    } else if (newIndex > 0) {
+      this.playback.reorderQueue(newIndex, 0);
+    }
+    void this.showToastAsync(`Playing "${track.title}" next`, {
+      icon: 'las la-play',
+      severity: 'info',
+      autoDismissMs: 2000,
+    });
+  }
+
+  addToQueue(track: TrackModel): void {
+    this.playback.addTracksToQueue([track]);
+    void this.showToastAsync(`Added "${track.title}" to queue`, {
+      icon: 'las la-plus',
+      severity: 'info',
+      autoDismissMs: 2000,
+    });
+  }
+
+  async addTrackToPlaylistAsync(playlist: Playlist, track: TrackModel): Promise<boolean> {
+    if (playlist.isSmartPlaylist) {
+      await this.showToastAsync('Cannot manually add tracks to a smart playlist', {
+        icon: 'las la-info-circle',
+        severity: 'warning',
+        autoDismissMs: 2500,
+      });
+      return false;
+    }
+    const existing = await this.playlistService.decodeM3uTrackPathsAsync(playlist.path);
+    const targetSafe = track.path.toLowerCase();
+    if (existing.some((p) => p.toLowerCase() === targetSafe)) {
+      await this.showToastAsync(`Already in "${playlist.name}"`, {
+        icon: 'las la-list',
+        severity: 'info',
+        autoDismissMs: 2200,
+      });
+      return false;
+    }
+    await this.playlistService.writeM3uPlaylistAsync(playlist.path, [...existing, track.path]);
+    await this.reloadPlaylistsAsync();
+    await this.showToastAsync(`Added "${track.title}" to "${playlist.name}"`, {
+      icon: 'las la-check',
+      severity: 'success',
+      autoDismissMs: 2400,
+    });
+    return true;
+  }
+
+  goToAlbumForTrack(track: TrackModel): void {
+    const key = track.albumKey || track.albumKey2 || track.albumTitle;
+    const matched =
+      this.albums().find((a) => a.albumKey === key) ??
+      this.albums().find((a) => a.albumTitle.toLowerCase() === track.albumTitle.toLowerCase());
+    this.closeTrackMenu();
+    if (!matched) {
+      void this.showToastAsync('Album not found in library', {
+        icon: 'las la-compact-disc',
+        severity: 'info',
+        autoDismissMs: 2000,
+      });
+      return;
+    }
+    this.queueOpen.set(false);
+    this.equalizerOpen.set(false);
+    this.remoteOpen.set(false);
+    if (this.nowPlayingOpen()) {
+      this.requestCloseNowPlaying();
+    }
+    this.activeTab.set('library');
+    this.librarySegment.set('albums');
+    this.pendingLibraryTarget.set({ kind: 'album', album: matched });
+  }
+
+  goToArtistForTrack(track: TrackModel): void {
+    const candidateName = track.artists[0] ?? track.albumArtists[0] ?? '';
+    const matched =
+      this.artists().find((a) => a.name === candidateName) ??
+      this.artists().find((a) => a.displayName.toLowerCase() === candidateName.toLowerCase());
+    this.closeTrackMenu();
+    if (!matched) {
+      void this.showToastAsync('Artist not found in library', {
+        icon: 'las la-user',
+        severity: 'info',
+        autoDismissMs: 2000,
+      });
+      return;
+    }
+    this.queueOpen.set(false);
+    this.equalizerOpen.set(false);
+    this.remoteOpen.set(false);
+    if (this.nowPlayingOpen()) {
+      this.requestCloseNowPlaying();
+    }
+    this.activeTab.set('library');
+    this.librarySegment.set('artists');
+    this.pendingLibraryTarget.set({ kind: 'artist', artist: matched });
+  }
+
+  updateTrackLove(track: TrackModel, love: number): void {
+    track.love = love;
+    if (this.playback.currentTrack && this.playback.currentTrack.id === track.id) {
+      this.playback.currentTrack.love = love;
+    }
+    if (track.id > 0) {
+      this.trackRepository.updateLove(track.id, love);
+      this.reloadLibraryFromDb();
+    }
+    void this.showToastAsync(
+      love === 1 ? `Loved "${track.title}"` : `Removed "${track.title}" from Loved`,
+      {
+        icon: love === 1 ? 'las la-heart' : 'lar la-heart',
+        severity: 'info',
+        autoDismissMs: 2000,
+      }
+    );
   }
 
   reloadLibraryFromDb(): void {
@@ -508,6 +718,10 @@ export class MobileAppStateService {
     this.playlistBackHandler = handler;
   }
 
+  registerRemoteBackHandler(handler: (() => boolean) | null): void {
+    this.remoteBackHandler = handler;
+  }
+
   registerMiniThumbElement(el: unknown | null): void {
     this.miniThumbEl = el ?? null;
   }
@@ -540,6 +754,10 @@ export class MobileAppStateService {
    * Returns `true` if handled inside the app, `false` to let Android background the task.
    */
   handleBackNavigation(): boolean {
+    if (this.trackMenuTrack()) {
+      this.trackMenuTrack.set(null);
+      return true;
+    }
     if (this.equalizerOpen()) {
       this.equalizerOpen.set(false);
       return true;
@@ -550,6 +768,13 @@ export class MobileAppStateService {
     }
     if (this.nowPlayingOpen()) {
       this.requestCloseNowPlaying();
+      return true;
+    }
+    if (this.remoteOpen()) {
+      if (this.remoteBackHandler?.()) {
+        return true;
+      }
+      this.remoteOpen.set(false);
       return true;
     }
     if (this.activeTab() === 'library' && this.libraryBackHandler?.()) {

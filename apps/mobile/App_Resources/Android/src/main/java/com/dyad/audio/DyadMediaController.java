@@ -2,7 +2,12 @@ package com.dyad.audio;
 
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 /**
@@ -52,7 +57,25 @@ public final class DyadMediaController {
     }
 
     private static final Object LOCK = new Object();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static volatile CommandListener listener = null;
+
+    private static AudioFocusRequest audioFocusRequest = null;
+    private static boolean hasAudioFocus = false;
+
+    private static final AudioManager.OnAudioFocusChangeListener AUDIO_FOCUS_LISTENER = focusChange -> {
+        if (focusChange == AudioManager.AUDIOFOCUS_LOSS
+                || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            synchronized (LOCK) {
+                hasAudioFocus = false;
+            }
+            MAIN_HANDLER.post(() -> notifyCommand("pause"));
+        } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
+            synchronized (LOCK) {
+                hasAudioFocus = true;
+            }
+        }
+    };
 
     private static String title = "";
     private static String artist = "";
@@ -106,9 +129,14 @@ public final class DyadMediaController {
             playbackRate = rate > 0f ? rate : 1.0f;
         }
         if ("stopped".equals(normalized)) {
+            abandonAudioFocus(context);
             stopService(context);
         } else {
-            syncService(context, "playing".equals(normalized));
+            boolean isPlaying = "playing".equals(normalized);
+            if (isPlaying) {
+                requestAudioFocus(context);
+            }
+            syncService(context, isPlaying);
         }
     }
 
@@ -123,7 +151,78 @@ public final class DyadMediaController {
             positionMs = 0L;
             playbackRate = 1.0f;
         }
+        abandonAudioFocus(context);
         stopService(context);
+    }
+
+    /**
+     * Eagerly acquires Android media audio focus ({@link AudioAttributes#USAGE_MEDIA} +
+     * {@link AudioAttributes#CONTENT_TYPE_MUSIC}) synchronously from the play transition
+     * so Android 17 {@code AudioHardening} always observes active media focus before/as
+     * playback starts or backgrounds without waiting for async {@code onStartCommand}.
+     */
+    public static boolean requestAudioFocus(Context context) {
+        if (context == null) {
+            return false;
+        }
+        synchronized (LOCK) {
+            if (hasAudioFocus) {
+                return true;
+            }
+        }
+        Context appCtx = context.getApplicationContext();
+        if (appCtx == null) {
+            appCtx = context;
+        }
+        try {
+            AudioManager am = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) {
+                return false;
+            }
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build();
+            AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(false)
+                    .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener(AUDIO_FOCUS_LISTENER, MAIN_HANDLER)
+                    .build();
+            int res = am.requestAudioFocus(req);
+            boolean granted = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+            synchronized (LOCK) {
+                audioFocusRequest = req;
+                hasAudioFocus = granted;
+            }
+            return granted;
+        } catch (Throwable t) {
+            Log.w(TAG, "Eager audio focus request failed: " + t.getMessage());
+            return false;
+        }
+    }
+
+    public static void abandonAudioFocus(Context context) {
+        AudioFocusRequest req;
+        synchronized (LOCK) {
+            req = audioFocusRequest;
+            audioFocusRequest = null;
+            hasAudioFocus = false;
+        }
+        if (req == null || context == null) {
+            return;
+        }
+        Context appCtx = context.getApplicationContext();
+        if (appCtx == null) {
+            appCtx = context;
+        }
+        try {
+            AudioManager am = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                am.abandonAudioFocusRequest(req);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     static Snapshot getSnapshot() {

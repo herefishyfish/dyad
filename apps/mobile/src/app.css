@@ -8,7 +8,9 @@ dp-mobile-search,
 dp-mobile-playlists,
 dp-mobile-settings,
 dp-mobile-now-playing-sheet,
-dp-mobile-equalizer-sheet {
+dp-mobile-equalizer-sheet,
+dp-mobile-track-menu-sheet,
+dp-mobile-remote-sheet {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -180,8 +182,7 @@ dp-mobile-equalizer-sheet {
   text-overflow: ellipsis;
 }
 
-.m-entity-row,
-.m-track-row {
+.m-entity-row {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -189,6 +190,54 @@ dp-mobile-equalizer-sheet {
   gap: 12;
   width: 100%;
   background-color: transparent;
+}
+
+.m-track-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 0 6 0 16;
+  gap: 4;
+  width: 100%;
+  background-color: transparent;
+}
+
+.m-track-row-main {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0;
+  gap: 12;
+  padding: 8 0;
+  background-color: transparent;
+}
+
+.m-track-more-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38;
+  height: 44;
+  border-radius: 19;
+  flex-shrink: 0;
+  background-color: transparent;
+}
+
+.m-pull-banner {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8;
+  padding: 8 16;
+  border-bottom-width: 1;
+}
+
+.m-pull-text {
+  font-size: 12;
+  font-weight: 600;
 }
 
 .m-avatar {
@@ -982,4 +1031,224 @@ dp-mobile-equalizer-sheet {
 .m-eq-db,
 .m-eq-freq {
   font-size: 10;
+}
+
+/* Crossfade & Watched Folders in Settings */
+.m-crossfade-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8;
+  padding: 2 0;
+}
+
+.m-crossfade-pills {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6;
+}
+
+.m-folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6;
+}
+
+.m-folder-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8;
+  padding: 8 10;
+  border-radius: 8;
+  border-width: 1;
+}
+
+.m-folder-path {
+  flex-grow: 1;
+  min-width: 0;
+  font-size: 12;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-folder-remove-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28;
+  height: 28;
+  border-radius: 14;
+  flex-shrink: 0;
+  background-color: transparent;
+}
+
+.m-folder-input-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8;
+}
+
+/* Track Overflow Action Sheet */
+.m-tm-body {
+  display: flex;
+  flex-direction: column;
+  padding: 6 16 20 16;
+  gap: 8;
+}
+
+.m-tm-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12;
+  padding-bottom: 12;
+  border-bottom-width: 1;
+}
+
+.m-tm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2;
+}
+
+.m-tm-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14;
+  padding: 12 6;
+  border-radius: 10;
+  background-color: transparent;
+}
+
+.m-tm-label {
+  flex-grow: 1;
+  font-size: 15;
+  font-weight: 600;
+}
+
+.m-tm-playlist-box {
+  display: flex;
+  flex-direction: column;
+  padding: 8 10;
+  gap: 4;
+  border-radius: 10;
+  border-width: 1;
+  margin-bottom: 4;
+}
+
+.m-tm-playlist-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10;
+  padding: 8 6;
+  border-radius: 8;
+  background-color: transparent;
+}
+
+.m-tm-playlist-name {
+  flex-grow: 1;
+  font-size: 13;
+  font-weight: 600;
+}
+
+.m-tm-empty {
+  font-size: 12;
+  padding: 6 4;
+}
+
+/* Full-Screen Remote Library & Wi-Fi Sync Sheet */
+.m-remote-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.m-remote-header-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0;
+  gap: 6;
+}
+
+.m-remote-title {
+  font-size: 16;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-remote-sync-banner {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10;
+  padding: 10 16;
+  border-bottom-width: 1;
+}
+
+.m-remote-progress-track {
+  width: 100%;
+  height: 4;
+  border-radius: 2;
+  background-color: #262a38;
+  margin-top: 4;
+}
+
+.m-remote-progress-fill {
+  height: 4;
+  border-radius: 2;
+}
+
+.m-remote-mode-row {
+  display: flex;
+  flex-direction: row;
+  gap: 8;
+}
+
+.m-remote-mode-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  padding: 10 10;
+  border-radius: 12;
+  border-width: 1;
+}
+
+.m-remote-mode-text {
+  font-size: 12;
+  font-weight: 700;
+  text-align: center;
+}
+
+.m-remote-error {
+  color: #f87171;
+  font-size: 12;
+  font-weight: 600;
+}
+
+.m-remote-stream-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40;
+  height: 40;
+  border-radius: 20;
+  flex-shrink: 0;
+  background-color: transparent;
 }

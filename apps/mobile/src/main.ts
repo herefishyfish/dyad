@@ -44,6 +44,8 @@ installMasonKit({
       'dp-mobile-settings',
       'dp-mobile-now-playing-sheet',
       'dp-mobile-equalizer-sheet',
+      'dp-mobile-track-menu-sheet',
+      'dp-mobile-remote-sheet',
       'dp-drawer',
       'dp-modal-host',
       'dp-notification-bar',

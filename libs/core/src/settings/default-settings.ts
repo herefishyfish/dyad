@@ -134,6 +134,11 @@ export const DEFAULT_SETTINGS = {
   richLyricsFontSize: 1,
   showRefreshNotificationAtStartup: true,
   playOnSingleClick: false,
+  remoteServerType: 'dyad',
+  remoteServerUrl: '',
+  remoteServerPin: '',
+  remoteServerUsername: '',
+  remoteServerPassword: '',
 } as const;
 
 export type DyadSettingKey = keyof typeof DEFAULT_SETTINGS;

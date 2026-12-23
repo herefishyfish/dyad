@@ -79,6 +79,11 @@ int32_t dyad_image_resize_file_to_jpeg_file(const char* src_path, const char* de
 char*   dyad_image_extract_accent_color(const char* image_path);
 char*   dyad_image_extract_accent_color_bytes(const uint8_t* input_ptr, size_t input_len);
 
+/* LAN / Tailscale library sync & audio streaming server */
+int32_t dyad_sync_server_start(const char* db_path, const char* cache_dir, uint16_t port, const char* pin);
+int32_t dyad_sync_server_stop(void);
+char*   dyad_sync_server_status_json(void);
+
 #ifdef __cplusplus
 }
 #endif

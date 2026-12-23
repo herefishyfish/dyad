@@ -46,3 +46,4 @@ export * from './services/lyrics.service';
 export * from './services/online.services';
 export * from './services/app-support.services';
 export * from './services/dopamine-importer.service';
+export * from './services/remote-library.service';

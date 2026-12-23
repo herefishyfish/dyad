@@ -4,6 +4,7 @@ use crate::audio::DyadAudioEngine;
 use crate::db::DyadDatabase;
 use crate::imaging;
 use crate::metadata::{self, TrackMetadataPatch};
+use crate::sync_server;
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -633,4 +634,33 @@ pub unsafe extern "C" fn dyad_image_extract_accent_color_bytes(
         let bytes = unsafe { std::slice::from_raw_parts(input_ptr, input_len) };
         imaging::extract_accent_color_from_bytes(bytes)
     })
+}
+
+// ---------------------------------------------------------------------------
+// LAN / Tailscale Library Sync Server C ABI
+// ---------------------------------------------------------------------------
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dyad_sync_server_start(
+    db_path: *const c_char,
+    cache_dir: *const c_char,
+    port: u16,
+    pin: *const c_char,
+) -> i32 {
+    ffi_i32(|| {
+        let db = unsafe { from_c_str(db_path)? };
+        let cache = unsafe { from_opt_c_str(cache_dir)? }.unwrap_or("");
+        let pin_str = unsafe { from_opt_c_str(pin)? }.unwrap_or("");
+        sync_server::start_global(db, cache, port, pin_str)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dyad_sync_server_stop() -> i32 {
+    ffi_i32(sync_server::stop_global)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dyad_sync_server_status_json() -> *mut c_char {
+    ffi_string(sync_server::status_global_json)
 }

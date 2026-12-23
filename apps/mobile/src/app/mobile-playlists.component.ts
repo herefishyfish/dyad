@@ -29,19 +29,24 @@ import { MobileAppStateService } from './mobile-app-state.service';
         <div class="m-list-fill">
           <dp-virtual-list [items]="playlistTracks()" [itemHeight]="58">
             <ng-template let-track>
-              <div class="dp-btn m-track-row" (tap)="playTrack(track, $event)">
-                <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
-                  @if (track.artworkId) {
-                    <img class="m-mini-img" [src]="track.artworkId" />
-                  } @else {
-                    <dp-icon name="las la-music" [size]="16" color="#ffffff" />
-                  }
+              <div class="m-track-row">
+                <div class="dp-btn m-track-row-main" (tap)="playTrack(track, $event)">
+                  <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
+                    @if (track.artworkId) {
+                      <img class="m-mini-img" [src]="track.artworkId" />
+                    } @else {
+                      <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                    }
+                  </div>
+                  <div class="m-track-info">
+                    <span class="m-row-title" [style.color]="state.primaryText()">{{ track.title }}</span>
+                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
+                  </div>
+                  <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                 </div>
-                <div class="m-track-info">
-                  <span class="m-row-title" [style.color]="state.primaryText()">{{ track.title }}</span>
-                  <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
+                <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
+                  <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
                 </div>
-                <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
               </div>
             </ng-template>
           </dp-virtual-list>
@@ -141,5 +146,10 @@ export class MobilePlaylistsComponent implements OnInit, OnDestroy {
 
   playTrack(track: TrackModel, event?: unknown): void {
     this.state.handleTrackTap(this.playlistTracks(), track, event);
+  }
+
+  openTrackMenu(track: TrackModel, event?: any): void {
+    event?.stopPropagation?.();
+    this.state.openTrackMenu(track);
   }
 }

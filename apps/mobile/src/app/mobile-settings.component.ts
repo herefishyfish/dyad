@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, inject, signal } from '@angular/core';
 import { DpIconComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
+import { pickAndroidFolderAsync } from './mobile-folder-picker';
 
 @Component({
   selector: 'dp-mobile-settings',
@@ -95,6 +96,36 @@ import { MobileAppStateService } from './mobile-app-state.service';
             </div>
 
             <div class="m-switch-row">
+              <span class="m-switch-label" [style.color]="state.primaryText()">Crossfade between tracks</span>
+              <M3Switch
+                class="m-switch-control"
+                [checked]="state.settings.settings().useCrossfade"
+                [activeTrackColor]="state.accentColor()"
+                color="#ffffff"
+                (checkedChange)="onCrossfadeChange($event)"
+              />
+            </div>
+
+            <div class="m-crossfade-row">
+              <span class="m-row-sub" [style.color]="state.secondaryText()">Crossfade duration</span>
+              <div class="m-crossfade-pills">
+                @for (sec of crossfadeDurations; track sec) {
+                  <div
+                    class="dp-btn m-lang-pill"
+                    [style.backgroundColor]="state.settings.settings().useCrossfade && state.settings.settings().crossfadeDuration === sec ? state.accentColor() : 'transparent'"
+                    [style.borderColor]="state.settings.settings().crossfadeDuration === sec ? state.accentColor() : state.borderColor()"
+                    (tap)="selectCrossfadeDuration(sec)"
+                  >
+                    <span
+                      class="m-lang-text"
+                      [style.color]="state.settings.settings().useCrossfade && state.settings.settings().crossfadeDuration === sec ? '#ffffff' : state.primaryText()"
+                    >{{ sec }}s</span>
+                  </div>
+                }
+              </div>
+            </div>
+
+            <div class="m-switch-row">
               <span class="m-switch-label" [style.color]="state.primaryText()">ReplayGain volume normalization</span>
               <M3Switch
                 class="m-switch-control"
@@ -133,16 +164,65 @@ import { MobileAppStateService } from './mobile-app-state.service';
           <span class="m-row-sub" [style.color]="state.secondaryText()">
             {{ state.tracks().length }} tracks · {{ state.albums().length }} albums · {{ state.artists().length }} artists
           </span>
-          <M3Button
-            class="m-scan-m3-btn"
-            variant="flat"
-            textTransform="none"
-            [text]="state.indexer.isIndexing() ? 'Scanning Library...' : 'Scan Device Music Folder'"
-            [isEnabled]="!state.indexer.isIndexing()"
-            [backgroundColor]="state.accentColor()"
-            color="#ffffff"
-            (tap)="state.scanLibraryAsync(true)"
-          />
+
+          <!-- Watched Music Folders -->
+          <span class="m-card-heading" [style.color]="state.primaryText()">Watched Folders ({{ state.watchedFolders().length }})</span>
+          <div class="m-folder-list">
+            @for (folder of state.watchedFolders(); track folder.folderId) {
+              <div class="m-folder-row" [style.borderColor]="state.borderColor()">
+                <dp-icon name="las la-folder" [size]="16" [color]="state.accentColor()" />
+                <span class="m-folder-path" [style.color]="state.primaryText()">{{ folder.path }}</span>
+                @if (state.watchedFolders().length > 1) {
+                  <div class="dp-btn m-folder-remove-btn" (tap)="removeFolder(folder.folderId)">
+                    <dp-icon name="las la-times" [size]="14" [color]="state.secondaryText()" />
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="m-folder-input-row">
+            <input
+              class="m-text-input"
+              type="text"
+              placeholder="/storage/emulated/0/Download"
+              [value]="customFolderPath()"
+              (input)="onCustomFolderInput($event)"
+            />
+            <M3Button
+              class="m-quick-m3-btn"
+              variant="flat"
+              text="Add"
+              textTransform="none"
+              [backgroundColor]="state.accentColor()"
+              color="#ffffff"
+              (tap)="addCustomFolder()"
+            />
+          </div>
+
+          <div class="m-drill-actions">
+            <M3Button
+              class="m-drill-m3-btn"
+              variant="outline"
+              text="Pick Folder"
+              textTransform="none"
+              backgroundColor="#1e2230"
+              [borderColor]="state.borderColor()"
+              borderWidth="1"
+              [color]="state.primaryText()"
+              (tap)="pickFolder()"
+            />
+            <M3Button
+              class="m-drill-m3-btn"
+              variant="flat"
+              textTransform="none"
+              [text]="state.indexer.isIndexing() ? 'Scanning...' : 'Scan Library'"
+              [isEnabled]="!state.indexer.isIndexing()"
+              [backgroundColor]="state.accentColor()"
+              color="#ffffff"
+              (tap)="state.scanLibraryAsync(true)"
+            />
+          </div>
         </div>
 
         <!-- Runtime Info -->
@@ -157,6 +237,8 @@ import { MobileAppStateService } from './mobile-app-state.service';
 })
 export class MobileSettingsComponent {
   readonly state = inject(MobileAppStateService);
+  readonly crossfadeDurations: readonly number[] = [2, 5, 8];
+  readonly customFolderPath = signal<string>('');
 
   onFollowSystemThemeChange(args: any): void {
     const next = Boolean(args?.value);
@@ -183,7 +265,63 @@ export class MobileSettingsComponent {
     const next = Boolean(args?.value);
     if (next !== this.state.settings.settings().useGaplessPlayback) {
       this.state.settings.set('useGaplessPlayback', next);
+      if (next && this.state.settings.settings().useCrossfade) {
+        this.state.settings.set('useCrossfade', false);
+      }
       this.state.playback.syncTransitionMode();
+    }
+  }
+
+  onCrossfadeChange(args: any): void {
+    const next = Boolean(args?.value);
+    if (next !== this.state.settings.settings().useCrossfade) {
+      this.state.settings.set('useCrossfade', next);
+      if (next && this.state.settings.settings().useGaplessPlayback) {
+        this.state.settings.set('useGaplessPlayback', false);
+      }
+      this.state.playback.syncTransitionMode();
+    }
+  }
+
+  selectCrossfadeDuration(seconds: number): void {
+    this.state.settings.set('crossfadeDuration', seconds);
+    if (!this.state.settings.settings().useCrossfade) {
+      this.state.settings.set('useCrossfade', true);
+    }
+    if (this.state.settings.settings().useGaplessPlayback) {
+      this.state.settings.set('useGaplessPlayback', false);
+    }
+    this.state.playback.syncTransitionMode();
+  }
+
+  onCustomFolderInput(event: any): void {
+    const val = event?.target?.value ?? event?.object?.value ?? event?.value ?? '';
+    this.customFolderPath.set(String(val));
+  }
+
+  async addCustomFolder(): Promise<void> {
+    const path = this.customFolderPath().trim();
+    if (!path) return;
+    const added = await this.state.addWatchedFolderAsync(path);
+    if (added) {
+      this.customFolderPath.set('');
+    }
+  }
+
+  async removeFolder(folderId: number): Promise<void> {
+    await this.state.removeWatchedFolderAsync(folderId);
+  }
+
+  async pickFolder(): Promise<void> {
+    const res = await pickAndroidFolderAsync();
+    if (res.status === 'selected') {
+      await this.state.addWatchedFolderAsync(res.path);
+    } else if (res.status === 'unsupported') {
+      await this.state.showToastAsync('Enter a folder path like /storage/emulated/0/Download', {
+        icon: 'las la-folder',
+        severity: 'info',
+        autoDismissMs: 3000,
+      });
     }
   }
 

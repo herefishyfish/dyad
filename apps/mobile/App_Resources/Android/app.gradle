@@ -2,6 +2,19 @@ android {
   defaultConfig {
     minSdkVersion 26
     generatedDensities = []
+
+    def dyadAbiProp = project.hasProperty("dyadAbi")
+      ? project.property("dyadAbi").toString().trim()
+      : (System.getenv("DYAD_ANDROID_ABI") ?: "").trim()
+    if (dyadAbiProp) {
+      def requestedAbis = dyadAbiProp.split(",")*.trim().findAll { it }
+      if (!requestedAbis.isEmpty()) {
+        ndk {
+          abiFilters.clear()
+          abiFilters.addAll(requestedAbis)
+        }
+      }
+    }
   }
   sourceSets {
     main {

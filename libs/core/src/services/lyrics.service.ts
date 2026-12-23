@@ -107,6 +107,7 @@ export type FetchLike = (url: string, init?: { method?: string; headers?: Record
   status: number;
   text(): Promise<string>;
   json(): Promise<unknown>;
+  arrayBuffer?(): Promise<ArrayBuffer>;
 }>;
 
 export const DYAD_HTTP_FETCH = new InjectionToken<FetchLike>('DYAD_HTTP_FETCH');

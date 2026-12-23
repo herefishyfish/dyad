@@ -31,8 +31,10 @@ import {
 } from './mobile-motion';
 import { MobileNowPlayingSheetComponent } from './mobile-now-playing-sheet.component';
 import { MobilePlaylistsComponent } from './mobile-playlists.component';
+import { MobileRemoteSheetComponent } from './mobile-remote-sheet.component';
 import { MobileSearchComponent } from './mobile-search.component';
 import { MobileSettingsComponent } from './mobile-settings.component';
+import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.component';
 
 @Component({
   selector: 'dp-mobile-shell',
@@ -47,6 +49,8 @@ import { MobileSettingsComponent } from './mobile-settings.component';
     MobileSettingsComponent,
     MobileNowPlayingSheetComponent,
     MobileEqualizerSheetComponent,
+    MobileTrackMenuSheetComponent,
+    MobileRemoteSheetComponent,
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,6 +68,13 @@ import { MobileSettingsComponent } from './mobile-settings.component';
         </div>
 
         <div class="m-top-actions">
+          <div class="dp-btn m-icon-touch" (tap)="state.remoteOpen.set(true)">
+            <dp-icon
+              name="las la-cloud"
+              [size]="20"
+              [color]="state.remoteLibrary.connectionStatus() === 'connected' ? state.accentColor() : state.secondaryText()"
+            />
+          </div>
           <div class="dp-btn m-icon-touch" (tap)="state.equalizerOpen.set(true)">
             <dp-icon name="las la-sliders-h" [size]="20" [color]="state.equalizer.isEnabled() ? state.accentColor() : state.secondaryText()" />
           </div>
@@ -172,9 +183,11 @@ import { MobileSettingsComponent } from './mobile-settings.component';
         }
       </nav>
 
-      <!-- Full-Screen Now Playing Touch Sheet & Equalizer Sheet -->
+      <!-- Full-Screen Sheets & Bottom Drawers -->
+      <dp-mobile-remote-sheet />
       <dp-mobile-now-playing-sheet />
       <dp-mobile-equalizer-sheet />
+      <dp-mobile-track-menu-sheet />
       <dp-modal-host />
     </div>
   `,

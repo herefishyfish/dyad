@@ -82,19 +82,24 @@ import { MobileAppStateService } from './mobile-app-state.service';
             @if (results().tracks.length > 0) {
               <span class="m-section-label" [style.color]="state.secondaryText()">TRACKS ({{ results().tracks.length }})</span>
               @for (track of results().tracks.slice(0, 30); track track.path) {
-                <div class="dp-btn m-track-row" (tap)="playTrack(track, $event)">
-                  <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
-                    @if (track.artworkId) {
-                      <img class="m-mini-img" [src]="track.artworkId" />
-                    } @else {
-                      <dp-icon name="las la-music" [size]="16" color="#ffffff" />
-                    }
+                <div class="m-track-row">
+                  <div class="dp-btn m-track-row-main" (tap)="playTrack(track, $event)">
+                    <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
+                      @if (track.artworkId) {
+                        <img class="m-mini-img" [src]="track.artworkId" />
+                      } @else {
+                        <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                      }
+                    </div>
+                    <div class="m-track-info">
+                      <span class="m-row-title" [style.color]="state.primaryText()">{{ track.title }}</span>
+                      <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }} · {{ track.albumTitle }}</span>
+                    </div>
+                    <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                   </div>
-                  <div class="m-track-info">
-                    <span class="m-row-title" [style.color]="state.primaryText()">{{ track.title }}</span>
-                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }} · {{ track.albumTitle }}</span>
+                  <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
+                    <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
                   </div>
-                  <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                 </div>
               }
             }
@@ -142,5 +147,10 @@ export class MobileSearchComponent {
 
   playTrack(track: TrackModel, event?: unknown): void {
     this.state.handleTrackTap(this.results().tracks, track, event);
+  }
+
+  openTrackMenu(track: TrackModel, event?: any): void {
+    event?.stopPropagation?.();
+    this.state.openTrackMenu(track);
   }
 }

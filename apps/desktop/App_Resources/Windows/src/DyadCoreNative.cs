@@ -216,6 +216,22 @@ namespace Dyad.Native
             nuint inputLen);
 
         // -------------------------------------------------------------------
+        // LAN / Tailscale library sync server
+        // -------------------------------------------------------------------
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int dyad_sync_server_start(
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string dbPath,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string cacheDir,
+            ushort port,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string pin);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int dyad_sync_server_stop();
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr dyad_sync_server_status_json();
+
+        // -------------------------------------------------------------------
         // Safe marshaling helpers
         // -------------------------------------------------------------------
         internal static string TakeRustString(IntPtr ptr)
@@ -296,6 +312,33 @@ namespace Dyad.Native
         public static string GetLastError()
         {
             return DyadNativePInvoke.ReadLastError();
+        }
+
+        public static void SyncServerStart(string dbPath, string cacheDir, int port = 41820, string pin = "")
+        {
+            if (port < 0 || port > ushort.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 0 and 65535.");
+            }
+            int rc = DyadNativePInvoke.dyad_sync_server_start(
+                dbPath ?? string.Empty,
+                cacheDir ?? string.Empty,
+                (ushort)port,
+                pin ?? string.Empty);
+            DyadNativePInvoke.CheckStatus(rc, nameof(SyncServerStart));
+        }
+
+        public static void SyncServerStop()
+        {
+            int rc = DyadNativePInvoke.dyad_sync_server_stop();
+            DyadNativePInvoke.CheckStatus(rc, nameof(SyncServerStop));
+        }
+
+        public static string SyncServerStatusJson()
+        {
+            return DyadNativePInvoke.RequireString(
+                DyadNativePInvoke.dyad_sync_server_status_json(),
+                nameof(SyncServerStatusJson));
         }
     }
 

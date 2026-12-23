@@ -12,6 +12,7 @@
     "desktop:windows:run": "nx run desktop:run-windows",
     "desktop:clean": "nx run desktop:clean",
     "mobile:android:build": "nx run mobile:build-android",
+    "mobile:android:release": "powershell -ExecutionPolicy Bypass -File scripts/build-android-release.ps1",
     "mobile:clean": "nx run mobile:clean",
     "web:build": "nx run web:build",
     "web:serve": "nx run web:serve",
