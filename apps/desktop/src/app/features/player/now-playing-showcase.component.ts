@@ -17,20 +17,18 @@ import {
   DpIconComponent,
   DpLoveComponent,
   DpLoveState,
-  DpRatingComponent,
-  DpRatingValue,
 } from '@dyad/ui';
 import { PlayerActionsService } from './player-actions.service';
 import { PlayerMediaHelperService } from './player-media-helper.service';
 
 /**
  * Now Playing Showcase sub-page: large album artwork with zoom preview,
- * prominent title/artist/album/year metadata, and interactive rating & love controls.
+ * prominent title/artist/album/year metadata, and interactive love control.
  */
 @Component({
   selector: 'dp-now-playing-showcase',
   standalone: true,
-  imports: [DpIconComponent, DpRatingComponent, DpLoveComponent],
+  imports: [DpIconComponent, DpLoveComponent],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
@@ -77,24 +75,14 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
               <span class="dp-nps-album">{{ track.albumTitle }}</span>
             }
 
-            @if (settingsState().showRating || settingsState().showLove) {
+            @if (settingsState().showLove) {
               <div class="dp-nps-feedback">
-                @if (settingsState().showRating) {
-                  <dp-rating
-                    [rating]="trackRating()"
-                    [size]="18"
-                    [accentColor]="accentColor()"
-                    (ratingChange)="onRatingChange($event)"
-                  />
-                }
-                @if (settingsState().showLove) {
-                  <dp-love
-                    [love]="trackLove()"
-                    [size]="18"
-                    [accentColor]="accentColor()"
-                    (loveChange)="onLoveChange($event)"
-                  />
-                }
+                <dp-love
+                  [love]="trackLove()"
+                  [size]="18"
+                  [accentColor]="accentColor()"
+                  (loveChange)="onLoveChange($event)"
+                />
               </div>
             }
           </div>
@@ -259,7 +247,6 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
 })
 export class NowPlayingShowcaseComponent {
   readonly coverOverlayOpen = signal<boolean>(false);
-  private readonly ratingSignal = signal<number>(0);
   private readonly loveSignal = signal<number>(0);
 
   readonly settingsState = computed(() => this.settings.settings());
@@ -286,7 +273,6 @@ export class NowPlayingShowcaseComponent {
     return track.artists;
   });
 
-  readonly trackRating = computed<number>(() => this.ratingSignal());
   readonly trackLove = computed<number>(() => this.loveSignal());
 
   constructor(
@@ -299,7 +285,6 @@ export class NowPlayingShowcaseComponent {
   ) {
     effect(() => {
       const track = this.currentTrack();
-      this.ratingSignal.set(track?.rating ?? 0);
       this.loveSignal.set(track?.love ?? 0);
       this.coverOverlayOpen.set(false);
     });
@@ -312,13 +297,6 @@ export class NowPlayingShowcaseComponent {
 
   onArtistTap(artist: string): void {
     this.playerActions.navigateToArtist(artist);
-  }
-
-  onRatingChange(rating: DpRatingValue): void {
-    const track = this.currentTrack();
-    if (!track) return;
-    this.ratingSignal.set(rating);
-    void this.mediaHelper.updateTrackRatingAsync(track, rating);
   }
 
   onLoveChange(love: DpLoveState): void {

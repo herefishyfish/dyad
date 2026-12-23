@@ -105,14 +105,18 @@ export class MobileSystemIntegrationAdapter implements ISystemIntegration {
   private readonly nativeThemeSubject = new Subject<boolean>();
   private readonly accentColorSubject = new Subject<string>();
   private readonly mediaCommandSubject = new Subject<MediaCommand>();
+  private readonly mediaSeekSubject = new Subject<number>();
   private readonly filesOpenedSubject = new Subject<string[]>();
   private readonly keyboardShortcutSubject = new Subject<string>();
   private readonly trayShowSubject = new Subject<void>();
   private readonly trayExitSubject = new Subject<void>();
+  private androidMediaListenerBound = false;
+  private androidCommandListenerRef: unknown = null;
 
   readonly nativeThemeUpdated$: Observable<boolean> = this.nativeThemeSubject.asObservable();
   readonly accentColorChanged$: Observable<string> = this.accentColorSubject.asObservable();
   readonly mediaCommand$: Observable<MediaCommand> = this.mediaCommandSubject.asObservable();
+  readonly mediaSeek$: Observable<number> = this.mediaSeekSubject.asObservable();
   readonly filesOpened$: Observable<string[]> = this.filesOpenedSubject.asObservable();
   readonly keyboardShortcut$: Observable<string> = this.keyboardShortcutSubject.asObservable();
   readonly trayShowRequested$: Observable<void> = this.trayShowSubject.asObservable();
@@ -125,6 +129,64 @@ export class MobileSystemIntegrationAdapter implements ISystemIntegration {
       });
     } catch {
       // Ignore in non-native environment
+    }
+    this.ensureAndroidMediaListener();
+  }
+
+  private getAndroidMediaController(): any {
+    if (!isAndroid) return null;
+    try {
+      const g = globalThis as unknown as {
+        com?: { dyad?: { audio?: { DyadMediaController?: any } } };
+      };
+      return g?.com?.dyad?.audio?.DyadMediaController ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private getAndroidContext(): unknown {
+    if (!isAndroid) return null;
+    try {
+      return Utils?.android?.getApplicationContext?.() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private ensureAndroidMediaListener(): void {
+    if (this.androidMediaListenerBound || !isAndroid) return;
+    const ctrl = this.getAndroidMediaController();
+    if (!ctrl || typeof ctrl.setCommandListener !== 'function') return;
+    try {
+      const ListenerCtor = ctrl.CommandListener;
+      if (typeof ListenerCtor !== 'function') return;
+      const listener = new ListenerCtor({
+        onCommand: (cmd: string) => {
+          const normalized = String(cmd || '') as MediaCommand;
+          if (
+            normalized === 'play' ||
+            normalized === 'pause' ||
+            normalized === 'togglePlayPause' ||
+            normalized === 'next' ||
+            normalized === 'previous' ||
+            normalized === 'stop'
+          ) {
+            this.mediaCommandSubject.next(normalized);
+          }
+        },
+        onSeekTo: (posMs: number) => {
+          const seconds = Number(posMs) / 1000;
+          if (Number.isFinite(seconds) && seconds >= 0) {
+            this.mediaSeekSubject.next(seconds);
+          }
+        },
+      });
+      this.androidCommandListenerRef = listener;
+      ctrl.setCommandListener(listener);
+      this.androidMediaListenerBound = true;
+    } catch {
+      // Ignore if native class is unavailable in tests
     }
   }
 
@@ -234,19 +296,53 @@ export class MobileSystemIntegrationAdapter implements ISystemIntegration {
   }): void {
     // No-op on mobile
   }
-  setMediaMetadata(_metadata: MediaMetadataPayload): void {
-    // Future: Android MediaSessionCompat / iOS MPNowPlayingInfoCenter
+  setMediaMetadata(metadata: MediaMetadataPayload): void {
+    this.ensureAndroidMediaListener();
+    const ctrl = this.getAndroidMediaController();
+    const ctx = this.getAndroidContext();
+    if (!ctrl || !ctx) return;
+    try {
+      const durationMs = Math.max(0, Math.round((metadata.durationSeconds ?? 0) * 1000));
+      ctrl.updateMetadata(
+        ctx,
+        metadata.title ?? '',
+        metadata.artist ?? '',
+        metadata.album ?? '',
+        metadata.artworkPath ?? '',
+        durationMs
+      );
+    } catch {
+      // Ignore notification errors on restricted environments
+    }
   }
   clearMediaMetadata(): void {
-    // No-op
+    const ctrl = this.getAndroidMediaController();
+    const ctx = this.getAndroidContext();
+    if (!ctrl || !ctx) return;
+    try {
+      ctrl.clear(ctx);
+    } catch {
+      // Ignore
+    }
   }
   setMediaPlaybackState(
-    _state: 'playing' | 'paused' | 'stopped',
-    _positionSeconds?: number,
-    _durationSeconds?: number,
-    _rate?: number
+    state: 'playing' | 'paused' | 'stopped',
+    positionSeconds = 0,
+    durationSeconds = 0,
+    rate = 1
   ): void {
-    // No-op
+    this.ensureAndroidMediaListener();
+    const ctrl = this.getAndroidMediaController();
+    const ctx = this.getAndroidContext();
+    if (!ctrl || !ctx) return;
+    try {
+      const posMs = Math.max(0, Math.round((Number.isFinite(positionSeconds) ? positionSeconds : 0) * 1000));
+      const durMs = Math.max(0, Math.round((Number.isFinite(durationSeconds) ? durationSeconds : 0) * 1000));
+      const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+      ctrl.updatePlaybackState(ctx, state, posMs, durMs, safeRate);
+    } catch {
+      // Ignore
+    }
   }
   setDiscordPresence(_presence: DiscordPresencePayload): void {
     // Desktop-only

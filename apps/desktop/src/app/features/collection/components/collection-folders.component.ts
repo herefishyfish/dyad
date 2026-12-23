@@ -31,7 +31,6 @@ import {
   DpIconComponent,
   DpLoveComponent,
   DpPlaybackIndicatorComponent,
-  DpRatingComponent,
   DpSplitPaneComponent,
   DpVirtualListComponent,
   getPointerClientPoint,
@@ -84,7 +83,6 @@ function getBaseName(p: string): string {
     DpVirtualListComponent,
     DpIconComponent,
     DpIconButtonComponent,
-    DpRatingComponent,
     DpLoveComponent,
     DpPlaybackIndicatorComponent,
   ],
@@ -216,13 +214,6 @@ function getBaseName(p: string): string {
                     </span>
                   }
                 </div>
-                @if (showRating()) {
-                  <dp-rating
-                    [rating]="track.rating"
-                    [size]="12"
-                    (ratingChange)="onRatingChange(track, $event)"
-                  />
-                }
                 @if (showLove()) {
                   <dp-love
                     [love]="track.love"
@@ -355,7 +346,6 @@ export class CollectionFoldersComponent {
   });
 
   readonly useCompactTrackListView = computed(() => this.settings.settings().useCompactTrackListView);
-  readonly showRating = computed(() => this.settings.settings().showRating);
   readonly showLove = computed(() => this.settings.settings().showLove);
   readonly trackRowHeight = computed(() => (this.useCompactTrackListView() ? 28 : 42));
 
@@ -510,10 +500,6 @@ export class CollectionFoldersComponent {
   isPlayingTrack(track: TrackModel): boolean {
     const current = this.playback.state().currentTrack;
     return current !== undefined && (current.id === track.id || current.path === track.path);
-  }
-
-  onRatingChange(track: TrackModel, rating: number): void {
-    void this.data.updateTrackRatingAsync(track, rating);
   }
 
   onLoveChange(track: TrackModel, love: number): void {

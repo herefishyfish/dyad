@@ -216,6 +216,15 @@ export class PlaybackService {
           else if (cmd === 'stop') this.stopPlayback();
         })
       );
+      if (this.system.mediaSeek$) {
+        this.subs.add(
+          this.system.mediaSeek$.subscribe((seconds) => {
+            if (Number.isFinite(seconds) && seconds >= 0) {
+              void this.skipToSecondsAsync(seconds);
+            }
+          })
+        );
+      }
     }
     this.emitState();
   }
@@ -567,6 +576,8 @@ export class PlaybackService {
       title: track.title,
       artist: track.artists.join(', '),
       album: track.albumTitle,
+      artworkPath: track.artworkId || undefined,
+      durationSeconds: this.audioEngine.durationSeconds || track.durationInSeconds,
     });
     this.updateOsMediaState();
 

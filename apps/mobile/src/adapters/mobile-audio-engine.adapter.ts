@@ -64,7 +64,7 @@ export class MobileAudioEngineAdapter implements IAudioEngine {
   private _durationSeconds = 0;
   private _isPaused = true;
   private _isPlaying = false;
-  private _volume = 0.7;
+  private _volume = 1.0;
   private _muted = false;
   private _replayGainMultiplier = 1.0;
   private _playbackRate = 1.0;

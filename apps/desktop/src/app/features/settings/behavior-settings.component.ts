@@ -14,7 +14,6 @@ import {
   DYAD_SYSTEM_INTEGRATION,
   IAudioEngine,
   ISystemIntegration,
-  RatingBackupService,
   SettingsService,
   TranslatorService,
 } from '@dyad/core';
@@ -165,19 +164,10 @@ export type PlaybackTransitionModeOption = 'standard' | 'gapless' | 'crossfade';
 
         <div style="height: 1; background-color: var(--theme-settings-separators);"></div>
 
-        <!-- Rating & Love -->
+        <!-- Love -->
         <div style="display: flex; flex-direction: column; gap: 10;">
-          <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">Rating & Love</span>
-          <dp-toggle-switch label="Show star ratings" [checked]="settings.settings().showRating" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('showRating', $event)" />
-          <dp-toggle-switch label="Save ratings directly into audio files (POPM/FMPS)" [checked]="settings.settings().saveRatingToAudioFiles" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('saveRatingToAudioFiles', $event)" />
+          <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">Love</span>
           <dp-toggle-switch label="Show love (heart) indicator" [checked]="settings.settings().showLove" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('showLove', $event)" />
-          <div style="display: flex; flex-direction: row; gap: 8;">
-            <dp-transparent-button (pressed)="backupRatings()">Backup ratings</dp-transparent-button>
-            <dp-transparent-button (pressed)="restoreRatings()">Restore ratings</dp-transparent-button>
-          </div>
-          @if (backupStatus()) {
-            <span style="font-size: 12; color: var(--theme-accent-color);">{{ backupStatus() }}</span>
-          }
         </div>
 
         <div style="height: 1; background-color: var(--theme-settings-separators);"></div>
@@ -212,10 +202,8 @@ export type PlaybackTransitionModeOption = 'standard' | 'gapless' | 'crossfade';
 export class BehaviorSettingsComponent implements OnInit {
   readonly settings = inject(SettingsService);
   readonly translator = inject(TranslatorService);
-  private readonly ratingBackup = inject(RatingBackupService, { optional: true });
 
   readonly outputDevices = signal<AudioOutputDevice[]>([]);
-  readonly backupStatus = signal<string>('');
 
   readonly transitionModes: ReadonlyArray<{ id: PlaybackTransitionModeOption; label: string }> = [
     { id: 'standard', label: 'Standard' },
@@ -284,15 +272,5 @@ export class BehaviorSettingsComponent implements OnInit {
     if (dir && this.system) {
       void this.system.openPathAsync(dir);
     }
-  }
-
-  backupRatings(): void {
-    const count = this.ratingBackup?.backupRatings() ?? 0;
-    this.backupStatus.set(`Backed up ${count} rated/loved tracks.`);
-  }
-
-  restoreRatings(): void {
-    const count = this.ratingBackup?.restoreRatings() ?? 0;
-    this.backupStatus.set(`Restored ${count} track ratings.`);
   }
 }

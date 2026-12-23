@@ -1,16 +1,11 @@
 import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, inject } from '@angular/core';
-import {
-  DpDrawerComponent,
-  DpSliderComponent,
-  DpToggleSwitchComponent,
-  DpTransparentButtonComponent,
-} from '@dyad/ui';
+import { DpDrawerComponent, DpSliderComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
 
 @Component({
   selector: 'dp-mobile-equalizer-sheet',
   standalone: true,
-  imports: [DpDrawerComponent, DpSliderComponent, DpToggleSwitchComponent, DpTransparentButtonComponent],
+  imports: [DpDrawerComponent, DpSliderComponent],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -23,12 +18,23 @@ import { MobileAppStateService } from './mobile-app-state.service';
     >
       <div class="m-eq-body">
         <div class="m-eq-top-row">
-          <dp-toggle-switch
-            label="Enable Equalizer"
-            [checked]="state.equalizer.isEnabled()"
-            (checkedChange)="state.equalizer.setEnabled($event)"
+          <div class="m-switch-row" style="flex-grow: 1;">
+            <span class="m-switch-label" [style.color]="state.primaryText()">Enable Equalizer</span>
+            <M3Switch
+              class="m-switch-control"
+              [checked]="state.equalizer.isEnabled()"
+              [activeTrackColor]="state.accentColor()"
+              color="#ffffff"
+              (checkedChange)="onEnabledChange($event)"
+            />
+          </div>
+          <M3Button
+            variant="text"
+            text="Reset"
+            textTransform="none"
+            [color]="state.accentColor()"
+            (tap)="state.equalizer.reset()"
           />
-          <dp-transparent-button (pressed)="state.equalizer.reset()">Reset</dp-transparent-button>
         </div>
 
         <!-- Presets -->
@@ -77,4 +83,11 @@ import { MobileAppStateService } from './mobile-app-state.service';
 })
 export class MobileEqualizerSheetComponent {
   readonly state = inject(MobileAppStateService);
+
+  onEnabledChange(args: any): void {
+    const next = Boolean(args?.value);
+    if (next !== this.state.equalizer.isEnabled()) {
+      this.state.equalizer.setEnabled(next);
+    }
+  }
 }

@@ -27,8 +27,6 @@ import {
   DpIconComponent,
   DpLoveComponent,
   DpLoveState,
-  DpRatingComponent,
-  DpRatingValue,
   DpSliderComponent,
   DpVisualizerComponent,
   DpWaveProgressComponent,
@@ -42,7 +40,7 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 /**
  * Reusable bottom playback dock for Collection, Highlights, and Now Playing.
  * Includes optional audio visualizer strip, full-width wave/flat seek progress bar,
- * track info + rating/love, full transport controls, playback speed popover,
+ * track info + love, full transport controls, playback speed popover,
  * equalizer & queue drawer triggers, volume mute + slider, and cover-player switch.
  */
 @Component({
@@ -52,7 +50,6 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
     DpWaveProgressComponent,
     DpVisualizerComponent,
     DpSliderComponent,
-    DpRatingComponent,
     DpLoveComponent,
     DpIconComponent,
   ],
@@ -98,7 +95,7 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
       <!-- Main 3-column Playback Bar -->
       <div class="dp-cpp-bar">
-        <!-- Left Section: Cover Art, Track Info, Rating & Love -->
+        <!-- Left Section: Cover Art, Track Info, Love -->
         <div class="dp-cpp-left">
           <div
             class="dp-btn dp-cpp-cover"
@@ -123,24 +120,14 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
             <div class="dp-cpp-sub-row">
               <span class="dp-cpp-artist">{{ displayArtists() }}</span>
             </div>
-            @if (currentTrack() && (settingsState().showRating || settingsState().showLove)) {
+            @if (currentTrack() && settingsState().showLove) {
               <div class="dp-cpp-feedback-row">
-                @if (settingsState().showRating) {
-                  <dp-rating
-                    [rating]="trackRating()"
-                    [size]="12"
-                    [accentColor]="accentColor()"
-                    (ratingChange)="onRatingChange($event)"
-                  />
-                }
-                @if (settingsState().showLove) {
-                  <dp-love
-                    [love]="trackLove()"
-                    [size]="13"
-                    [accentColor]="accentColor()"
-                    (loveChange)="onLoveChange($event)"
-                  />
-                }
+                <dp-love
+                  [love]="trackLove()"
+                  [size]="13"
+                  [accentColor]="accentColor()"
+                  (loveChange)="onLoveChange($event)"
+                />
               </div>
             }
           </div>
@@ -667,7 +654,6 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
 
   readonly showRemainingTime = signal<boolean>(false);
   readonly speedPopoverOpen = signal<boolean>(false);
-  private readonly trackRatingSignal = signal<number>(0);
   private readonly trackLoveSignal = signal<number>(0);
   private readonly smoothOffsetSeconds = signal<number>(0);
 
@@ -754,7 +740,6 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
       : this.t('unknown-artist', 'Unknown artist');
   });
 
-  readonly trackRating = computed<number>(() => this.trackRatingSignal());
   readonly trackLove = computed<number>(() => this.trackLoveSignal());
 
   readonly displayProgressSeconds = computed<number>(() => {
@@ -810,7 +795,6 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
   ) {
     effect(() => {
       const track = this.currentTrack();
-      this.trackRatingSignal.set(track?.rating ?? 0);
       this.trackLoveSignal.set(track?.love ?? 0);
     });
 
@@ -920,13 +904,6 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
 
   onSwitchToCoverPlayer(): void {
     this.playerActions.switchPlayerMode('cover');
-  }
-
-  onRatingChange(rating: DpRatingValue): void {
-    const track = this.currentTrack();
-    if (!track) return;
-    this.trackRatingSignal.set(rating);
-    void this.mediaHelper.updateTrackRatingAsync(track, rating);
   }
 
   onLoveChange(love: DpLoveState): void {

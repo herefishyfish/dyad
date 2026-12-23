@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <!-- Exact Dyad Twin Folded Prism silhouette from dyad-mark.svg -->
+    <group
+        android:translateX="512"
+        android:translateY="512"
+        android:scaleX="1.36"
+        android:scaleY="1.36">
+        <group
+            android:translateX="-508"
+            android:translateY="-512">
+            <!-- Upper arm -->
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillAlpha="0.72"
+                android:pathData="M 398 177.14 L 789.75 403.31 L 625.75 498 L 398 366.51 L 396 366.51 L 396 181.14 Z" />
+            <!-- Left spine -->
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillAlpha="0.92"
+                android:pathData="M 398 177.14 L 263 255.08 A 58 58 0 0 0 234 305.31 L 234 724.18 L 398 629.49 Z" />
+            <!-- Lower folded ribbon -->
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillAlpha="1.0"
+                android:pathData="M 234 752.18 L 369 830.12 A 58 58 0 0 0 427 830.12 L 785 623.43 A 58 58 0 0 0 814 573.2 L 814 417.31 Z" />
+        </group>
+    </group>
+</vector>

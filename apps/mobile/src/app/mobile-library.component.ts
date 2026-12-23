@@ -1,20 +1,37 @@
-import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  NO_ERRORS_SCHEMA,
+  OnDestroy,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Album, Artist, Genre, TrackModel } from '@dyad/core';
 import {
-  DpAccentButtonComponent,
   DpIconComponent,
   DpPlaybackIndicatorComponent,
   DpVirtualGridComponent,
   DpVirtualListComponent,
 } from '@dyad/ui';
 import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.service';
+import {
+  ScreenRect,
+  animateSharedHeroIn,
+  animateSlideFadeIn,
+  animateTapBounce,
+  measureNativeRect,
+} from './mobile-motion';
 
 @Component({
   selector: 'dp-mobile-library',
   standalone: true,
   imports: [
     DpIconComponent,
-    DpAccentButtonComponent,
     DpPlaybackIndicatorComponent,
     DpVirtualListComponent,
     DpVirtualGridComponent,
@@ -40,24 +57,59 @@ import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.
         }
       </div>
 
-      <!-- Drill-down header when viewing an album / artist / genre -->
+      <!-- Hero Drill-down header when viewing an album / artist / genre -->
       @if (drillTitle()) {
-        <div class="m-drill-bar" [style.backgroundColor]="state.cardBg()" [style.borderBottomColor]="state.borderColor()">
-          <div class="dp-btn m-icon-touch" (tap)="clearDrill()">
-            <dp-icon name="las la-arrow-left" [size]="20" [color]="state.primaryText()" />
+        <div class="m-drill-hero" [style.backgroundColor]="state.cardBg()" [style.borderBottomColor]="state.borderColor()">
+          <div class="m-drill-hero-top">
+            <div class="dp-btn m-icon-touch" (tap)="clearDrill()">
+              <dp-icon name="las la-arrow-left" [size]="20" [color]="state.primaryText()" />
+            </div>
+
+            <div class="m-drill-art" #drillArt [style.backgroundColor]="state.colorForKey(drillTitle())">
+              @if (drillArtwork()) {
+                <img class="m-album-img" [src]="drillArtwork()" />
+              } @else {
+                <dp-icon name="las la-compact-disc" [size]="30" color="#ffffff" />
+              }
+            </div>
+
+            <div class="m-drill-meta">
+              <span class="m-drill-title" [style.color]="state.primaryText()">{{ drillTitle() }}</span>
+              @if (drillSubtitle()) {
+                <span class="m-drill-sub" [style.color]="state.secondaryText()">{{ drillSubtitle() }}</span>
+              }
+              <span class="m-drill-sub" [style.color]="state.secondaryText()">
+                {{ drillTracks().length }} tracks · {{ state.formatTotalDuration(drillTracks()) }}
+              </span>
+            </div>
           </div>
-          <div class="m-drill-meta">
-            <span class="m-drill-title" [style.color]="state.primaryText()">{{ drillTitle() }}</span>
-            <span class="m-drill-sub" [style.color]="state.secondaryText()">{{ drillTracks().length }} tracks</span>
-          </div>
-          <div class="dp-btn m-play-pill" [style.backgroundColor]="state.accentColor()" (tap)="playDrillAll()">
-            <dp-icon name="las la-play" [size]="16" color="#ffffff" />
-            <span class="m-play-pill-text">Play</span>
+
+          <div class="m-drill-actions">
+            <M3Button
+              class="m-drill-m3-btn"
+              variant="flat"
+              text="Play"
+              textTransform="none"
+              [backgroundColor]="state.accentColor()"
+              color="#ffffff"
+              (tap)="playDrillAll($event)"
+            />
+            <M3Button
+              class="m-drill-m3-btn"
+              variant="outline"
+              text="Shuffle"
+              textTransform="none"
+              backgroundColor="#1e2230"
+              [borderColor]="state.borderColor()"
+              borderWidth="1"
+              [color]="state.primaryText()"
+              (tap)="shuffleDrillAll($event)"
+            />
           </div>
         </div>
 
-        <div class="m-list-fill">
-          <dp-virtual-list [items]="drillTracks()" [itemHeight]="58">
+        <div class="m-list-fill" #drillTrackList>
+          <dp-virtual-list [items]="drillTracks()" [itemHeight]="60">
             <ng-template let-track>
               <div class="dp-btn m-track-row" (tap)="playTrack(drillTracks(), track)">
                 @if (isCurrentTrack(track)) {
@@ -84,20 +136,37 @@ import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.
           <span class="m-empty-sub" [style.color]="state.secondaryText()">
             Scan your device's Music folder to index MP3, FLAC, OGG, M4A, and Opus tracks.
           </span>
-          <dp-accent-button
-            [disabled]="state.indexer.isIndexing()"
-            (pressed)="state.scanLibraryAsync(true)"
-          >{{ state.indexer.isIndexing() ? 'Scanning...' : 'Scan Device Music' }}</dp-accent-button>
+          <M3Button
+            class="m-scan-m3-btn"
+            variant="flat"
+            textTransform="none"
+            [text]="state.indexer.isIndexing() ? 'Scanning...' : 'Scan Device Music'"
+            [isEnabled]="!state.indexer.isIndexing()"
+            [backgroundColor]="state.accentColor()"
+            color="#ffffff"
+            (tap)="state.scanLibraryAsync(true)"
+          />
         </div>
       } @else {
         <!-- Active Library Segment -->
+        <div class="m-list-fill" #segmentContent>
         @switch (state.librarySegment()) {
           @case ('albums') {
             <div class="m-list-fill m-grid-pad">
-              <dp-virtual-grid [items]="state.albums()" [itemWidth]="168" [itemHeight]="224" [gap]="12">
+              <dp-virtual-grid
+                [items]="state.albums()"
+                [itemWidth]="state.albumCardWidth()"
+                [itemHeight]="state.albumCardHeight()"
+                [gap]="12"
+              >
                 <ng-template let-album>
-                  <div class="dp-btn m-album-card" [style.backgroundColor]="state.cardBg()" (tap)="openAlbum(album)">
-                    <div class="m-album-art" [style.backgroundColor]="state.colorForKey(album.albumKey)">
+                  <div class="dp-btn m-album-card" [style.backgroundColor]="state.cardBg()" (tap)="openAlbum(album, albumArt, $event)">
+                    <div
+                      #albumArt
+                      class="m-album-art"
+                      [style.height]="state.albumCardWidth() - 16"
+                      [style.backgroundColor]="state.colorForKey(album.albumKey)"
+                    >
                       @if (album.artworkId) {
                         <img class="m-album-img" [src]="album.artworkId" />
                       } @else {
@@ -105,7 +174,9 @@ import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.
                       }
                     </div>
                     <span class="m-card-title" [style.color]="state.primaryText()">{{ album.albumTitle }}</span>
-                    <span class="m-card-sub" [style.color]="state.secondaryText()">{{ album.albumArtists.join(', ') }}</span>
+                    <span class="m-card-sub" [style.color]="state.secondaryText()">
+                      {{ album.albumArtists.join(', ') }}{{ album.year ? ' · ' + album.year : '' }}
+                    </span>
                   </div>
                 </ng-template>
               </dp-virtual-grid>
@@ -116,8 +187,8 @@ import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.
             <div class="m-list-fill">
               <dp-virtual-list [items]="state.artists()" [itemHeight]="62">
                 <ng-template let-artist>
-                  <div class="dp-btn m-entity-row" (tap)="openArtist(artist)">
-                    <div class="m-avatar" [style.backgroundColor]="state.colorForKey(artist.name)">
+                  <div class="dp-btn m-entity-row" (tap)="openArtist(artist, artistAvatar, $event)">
+                    <div #artistAvatar class="m-avatar" [style.backgroundColor]="state.colorForKey(artist.name)">
                       <span class="m-avatar-text">{{ artist.displayName.slice(0, 1).toUpperCase() }}</span>
                     </div>
                     <div class="m-track-info">
@@ -132,12 +203,28 @@ import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.
           }
 
           @case ('tracks') {
+            <div class="m-quick-bar" [style.borderBottomColor]="state.borderColor()">
+              <span class="m-row-sub" [style.color]="state.secondaryText()">
+                {{ state.tracks().length }} tracks · {{ state.formatTotalDuration(state.tracks()) }}
+              </span>
+              <M3Button
+                class="m-quick-m3-btn"
+                variant="flat"
+                text="Shuffle All"
+                textTransform="none"
+                [backgroundColor]="state.accentColor()"
+                color="#ffffff"
+                (tap)="shuffleAllWithBounce($event)"
+              />
+            </div>
             <div class="m-list-fill">
-              <dp-virtual-list [items]="state.tracks()" [itemHeight]="58">
+              <dp-virtual-list [items]="state.tracks()" [itemHeight]="60">
                 <ng-template let-track>
                   <div class="dp-btn m-track-row" (tap)="playTrack(state.tracks(), track)">
                     <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
-                      @if (isCurrentTrack(track)) {
+                      @if (track.artworkId) {
+                        <img class="m-mini-img" [src]="track.artworkId" />
+                      } @else if (isCurrentTrack(track)) {
                         <dp-playback-indicator [isPlaying]="state.playback.state().canPause" color="#ffffff" />
                       } @else {
                         <dp-icon name="las la-music" [size]="16" color="#ffffff" />
@@ -147,6 +234,9 @@ import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.
                       <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
                       <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }} · {{ track.albumTitle }}</span>
                     </div>
+                    @if (isCurrentTrack(track)) {
+                      <dp-playback-indicator [isPlaying]="state.playback.state().canPause" [color]="state.accentColor()" />
+                    }
                     <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                   </div>
                 </ng-template>
@@ -158,8 +248,8 @@ import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.
             <div class="m-list-fill">
               <dp-virtual-list [items]="state.genres()" [itemHeight]="58">
                 <ng-template let-genre>
-                  <div class="dp-btn m-entity-row" (tap)="openGenre(genre)">
-                    <div class="m-genre-badge" [style.backgroundColor]="state.colorForKey(genre.name)">
+                  <div class="dp-btn m-entity-row" (tap)="openGenre(genre, genreBadge, $event)">
+                    <div #genreBadge class="m-genre-badge" [style.backgroundColor]="state.colorForKey(genre.name)">
                       <dp-icon name="las la-guitar" [size]="18" color="#ffffff" />
                     </div>
                     <div class="m-track-info">
@@ -173,12 +263,21 @@ import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.
             </div>
           }
         }
+        </div>
       }
     </div>
   `,
 })
-export class MobileLibraryComponent {
+export class MobileLibraryComponent implements OnInit, OnDestroy {
   readonly state = inject(MobileAppStateService);
+
+  private readonly drillArtRef = viewChild<ElementRef>('drillArt');
+  private readonly drillTrackListRef = viewChild<ElementRef>('drillTrackList');
+  private readonly segmentContentRef = viewChild<ElementRef>('segmentContent');
+
+  private pendingDrillFromRect: ScreenRect | null = null;
+  private lastDrillTitle = '';
+  private lastSegment: MobileLibrarySegment | null = null;
 
   readonly segments: ReadonlyArray<{ id: MobileLibrarySegment; label: string }> = [
     { id: 'albums', label: 'Albums' },
@@ -188,32 +287,97 @@ export class MobileLibraryComponent {
   ];
 
   readonly drillTitle = signal<string>('');
+  readonly drillSubtitle = signal<string>('');
+  readonly drillArtwork = signal<string>('');
   readonly drillTracks = signal<TrackModel[]>([]);
 
   readonly currentTrackPath = computed(() => this.state.playback.state().currentTrack?.path ?? '');
+
+  constructor() {
+    // Shared-element hero FLIP into drill-down header + slide-fade track list
+    effect(() => {
+      const title = this.drillTitle();
+      const artEl = this.drillArtRef();
+      const listEl = this.drillTrackListRef();
+      if (title && title !== this.lastDrillTitle && (artEl || listEl)) {
+        this.lastDrillTitle = title;
+        const fromRect = this.pendingDrillFromRect;
+        this.pendingDrillFromRect = null;
+        if (artEl && fromRect) {
+          animateSharedHeroIn(artEl, fromRect, 280);
+        }
+        if (listEl) {
+          animateSlideFadeIn(listEl, 20, 220);
+        }
+      } else if (!title) {
+        this.lastDrillTitle = '';
+      }
+    });
+
+    // Subtle fade on library segment switch
+    effect(() => {
+      const seg = this.state.librarySegment();
+      const contentEl = this.segmentContentRef();
+      if (this.lastSegment !== null && this.lastSegment !== seg && contentEl) {
+        animateSlideFadeIn(contentEl, 8, 180);
+      }
+      this.lastSegment = seg;
+    });
+  }
+
+  ngOnInit(): void {
+    this.state.registerLibraryBackHandler(() => {
+      if (this.drillTitle()) {
+        this.clearDrill();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.state.registerLibraryBackHandler(null);
+  }
 
   selectSegment(id: MobileLibrarySegment): void {
     this.clearDrill();
     this.state.librarySegment.set(id);
   }
 
-  openAlbum(album: Album): void {
+  openAlbum(album: Album, artEl?: unknown, tapEvent?: unknown): void {
+    this.pendingDrillFromRect = measureNativeRect(artEl) ?? measureNativeRect(tapEvent);
+    const tracks = this.state.getTracksForAlbum(album);
     this.drillTitle.set(album.albumTitle);
-    this.drillTracks.set(this.state.getTracksForAlbum(album));
+    const subParts = [album.albumArtists.join(', ')];
+    if (album.year) subParts.push(String(album.year));
+    this.drillSubtitle.set(subParts.filter(Boolean).join(' · '));
+    this.drillArtwork.set(album.artworkId || tracks.find((t) => t.artworkId)?.artworkId || '');
+    this.drillTracks.set(tracks);
   }
 
-  openArtist(artist: Artist): void {
+  openArtist(artist: Artist, avatarEl?: unknown, tapEvent?: unknown): void {
+    this.pendingDrillFromRect = measureNativeRect(avatarEl) ?? measureNativeRect(tapEvent);
+    const tracks = this.state.getTracksForArtist(artist.name);
     this.drillTitle.set(artist.displayName);
-    this.drillTracks.set(this.state.getTracksForArtist(artist.name));
+    this.drillSubtitle.set('Artist');
+    this.drillArtwork.set(tracks.find((t) => t.artworkId)?.artworkId || '');
+    this.drillTracks.set(tracks);
   }
 
-  openGenre(genre: Genre): void {
+  openGenre(genre: Genre, badgeEl?: unknown, tapEvent?: unknown): void {
+    this.pendingDrillFromRect = measureNativeRect(badgeEl) ?? measureNativeRect(tapEvent);
+    const tracks = this.state.getTracksForGenre(genre.name);
     this.drillTitle.set(genre.displayName);
-    this.drillTracks.set(this.state.getTracksForGenre(genre.name));
+    this.drillSubtitle.set('Genre');
+    this.drillArtwork.set(tracks.find((t) => t.artworkId)?.artworkId || '');
+    this.drillTracks.set(tracks);
   }
 
   clearDrill(): void {
+    this.pendingDrillFromRect = null;
     this.drillTitle.set('');
+    this.drillSubtitle.set('');
+    this.drillArtwork.set('');
     this.drillTracks.set([]);
   }
 
@@ -225,10 +389,21 @@ export class MobileLibraryComponent {
     void this.state.playTrackFromListAsync(list, track);
   }
 
-  playDrillAll(): void {
+  playDrillAll(event?: unknown): void {
+    animateTapBounce(event);
     const list = this.drillTracks();
     if (list.length > 0) {
       void this.state.playTrackFromListAsync(list, list[0]);
     }
+  }
+
+  shuffleDrillAll(event?: unknown): void {
+    animateTapBounce(event);
+    void this.state.shuffleTracksAsync(this.drillTracks());
+  }
+
+  shuffleAllWithBounce(event?: unknown): void {
+    animateTapBounce(event);
+    void this.state.shuffleAllAsync();
   }
 }

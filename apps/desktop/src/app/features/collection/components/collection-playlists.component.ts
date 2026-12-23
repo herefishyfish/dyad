@@ -40,7 +40,6 @@ import {
   DpLoveComponent,
   DpModalService,
   DpPlaybackIndicatorComponent,
-  DpRatingComponent,
   DpSplitPaneComponent,
   DpVirtualGridComponent,
   DpVirtualListComponent,
@@ -77,7 +76,6 @@ const PLAYLIST_TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string
     DpIconComponent,
     DpIconButtonComponent,
     DpIconTextButtonComponent,
-    DpRatingComponent,
     DpLoveComponent,
     DpPlaybackIndicatorComponent,
   ],
@@ -369,13 +367,6 @@ const PLAYLIST_TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string
                     />
                   </div>
                 }
-                @if (showRating()) {
-                  <dp-rating
-                    [rating]="track.rating"
-                    [size]="12"
-                    (ratingChange)="onRatingChange(track, $event)"
-                  />
-                }
                 @if (showLove()) {
                   <dp-love
                     [love]="track.love"
@@ -430,7 +421,6 @@ export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
   readonly playlistCardWidth = computed(() => this.playlistCoverSize() + 12);
   readonly playlistCardHeight = computed(() => this.playlistCoverSize() + 48);
   readonly useCompactTrackListView = computed(() => this.settings.settings().useCompactTrackListView);
-  readonly showRating = computed(() => this.settings.settings().showRating);
   readonly showLove = computed(() => this.settings.settings().showLove);
   readonly trackRowHeight = computed(() => (this.useCompactTrackListView() ? 28 : 42));
 
@@ -933,10 +923,6 @@ export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
   isPlayingTrack(track: TrackModel): boolean {
     const current = this.playback.state().currentTrack;
     return current !== undefined && (current.id === track.id || current.path === track.path);
-  }
-
-  onRatingChange(track: TrackModel, rating: number): void {
-    void this.data.updateTrackRatingAsync(track, rating);
   }
 
   onLoveChange(track: TrackModel, love: number): void {

@@ -225,6 +225,7 @@ export interface MediaMetadataPayload {
   artist: string;
   album: string;
   artworkPath?: string;
+  durationSeconds?: number;
 }
 
 export interface DiscordPresencePayload {
@@ -248,6 +249,7 @@ export interface ISystemIntegration {
   readonly nativeThemeUpdated$: Observable<boolean>; // true = dark
   readonly accentColorChanged$: Observable<string>; // '#rrggbb'
   readonly mediaCommand$: Observable<MediaCommand>;
+  readonly mediaSeek$?: Observable<number>;
   readonly filesOpened$: Observable<string[]>; // CLI args, second-instance, external Explorer drops
   readonly keyboardShortcut$: Observable<string>; // normalized e.g. 'Ctrl+KeyF', 'F5', 'Space', 'ArrowLeft', 'ArrowRight', 'Escape'
   readonly trayShowRequested$: Observable<void>;

@@ -44,7 +44,6 @@ export type GenreOrder = 'byGenreAscending' | 'byGenreDescending';
 export type PlaylistOrder = 'byPlaylistNameAscending' | 'byPlaylistNameDescending';
 
 export type TrackColumnKey =
-  | 'rating'
   | 'love'
   | 'artists'
   | 'album'

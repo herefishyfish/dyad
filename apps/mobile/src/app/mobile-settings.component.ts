@@ -1,15 +1,11 @@
 import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, inject } from '@angular/core';
-import {
-  DpAccentButtonComponent,
-  DpIconComponent,
-  DpToggleSwitchComponent,
-} from '@dyad/ui';
+import { DpIconComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
 
 @Component({
   selector: 'dp-mobile-settings',
   standalone: true,
-  imports: [DpIconComponent, DpAccentButtonComponent, DpToggleSwitchComponent],
+  imports: [DpIconComponent],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -33,22 +29,42 @@ import { MobileAppStateService } from './mobile-app-state.service';
           </div>
 
           <div class="m-toggle-list">
-            <dp-toggle-switch
-              label="Follow system dark/light theme"
-              [checked]="state.settings.settings().followSystemTheme"
-              (checkedChange)="state.appearance.setFollowSystemTheme($event)"
-            />
-            <dp-toggle-switch
-              label="Use light background"
-              [checked]="state.settings.settings().useLightBackgroundTheme"
-              [disabled]="state.settings.settings().followSystemTheme"
-              (checkedChange)="state.appearance.setUseLightBackgroundTheme($event)"
-            />
-            <dp-toggle-switch
-              label="Wave playback progress bar"
-              [checked]="state.settings.settings().showWaveProgress"
-              (checkedChange)="state.settings.set('showWaveProgress', $event)"
-            />
+            <div class="m-switch-row">
+              <span class="m-switch-label" [style.color]="state.primaryText()">Follow system dark/light theme</span>
+              <M3Switch
+                class="m-switch-control"
+                [checked]="state.settings.settings().followSystemTheme"
+                [activeTrackColor]="state.accentColor()"
+                color="#ffffff"
+                (checkedChange)="onFollowSystemThemeChange($event)"
+              />
+            </div>
+
+            <div class="m-switch-row">
+              <span
+                class="m-switch-label"
+                [style.color]="state.settings.settings().followSystemTheme ? state.secondaryText() : state.primaryText()"
+              >Use light background</span>
+              <M3Switch
+                class="m-switch-control"
+                [checked]="state.settings.settings().useLightBackgroundTheme"
+                [isEnabled]="!state.settings.settings().followSystemTheme"
+                [activeTrackColor]="state.accentColor()"
+                color="#ffffff"
+                (checkedChange)="onLightBackgroundChange($event)"
+              />
+            </div>
+
+            <div class="m-switch-row">
+              <span class="m-switch-label" [style.color]="state.primaryText()">Wave playback progress bar</span>
+              <M3Switch
+                class="m-switch-control"
+                [checked]="state.useWaveScrubber()"
+                [activeTrackColor]="state.accentColor()"
+                color="#ffffff"
+                (checkedChange)="onWaveScrubberChange($event)"
+              />
+            </div>
           </div>
         </div>
 
@@ -67,16 +83,27 @@ import { MobileAppStateService } from './mobile-app-state.service';
           </div>
 
           <div class="m-toggle-list">
-            <dp-toggle-switch
-              label="Gapless playback"
-              [checked]="state.settings.settings().useGaplessPlayback"
-              (checkedChange)="setGapless($event)"
-            />
-            <dp-toggle-switch
-              label="ReplayGain volume normalization"
-              [checked]="state.settings.settings().useReplayGainNormalization"
-              (checkedChange)="state.settings.set('useReplayGainNormalization', $event)"
-            />
+            <div class="m-switch-row">
+              <span class="m-switch-label" [style.color]="state.primaryText()">Gapless playback</span>
+              <M3Switch
+                class="m-switch-control"
+                [checked]="state.settings.settings().useGaplessPlayback"
+                [activeTrackColor]="state.accentColor()"
+                color="#ffffff"
+                (checkedChange)="onGaplessChange($event)"
+              />
+            </div>
+
+            <div class="m-switch-row">
+              <span class="m-switch-label" [style.color]="state.primaryText()">ReplayGain volume normalization</span>
+              <M3Switch
+                class="m-switch-control"
+                [checked]="state.settings.settings().useReplayGainNormalization"
+                [activeTrackColor]="state.accentColor()"
+                color="#ffffff"
+                (checkedChange)="onReplayGainChange($event)"
+              />
+            </div>
           </div>
         </div>
 
@@ -106,10 +133,16 @@ import { MobileAppStateService } from './mobile-app-state.service';
           <span class="m-row-sub" [style.color]="state.secondaryText()">
             {{ state.tracks().length }} tracks · {{ state.albums().length }} albums · {{ state.artists().length }} artists
           </span>
-          <dp-accent-button
-            [disabled]="state.indexer.isIndexing()"
-            (pressed)="state.scanLibraryAsync(true)"
-          >{{ state.indexer.isIndexing() ? 'Scanning Library...' : 'Scan Device Music Folder' }}</dp-accent-button>
+          <M3Button
+            class="m-scan-m3-btn"
+            variant="flat"
+            textTransform="none"
+            [text]="state.indexer.isIndexing() ? 'Scanning Library...' : 'Scan Device Music Folder'"
+            [isEnabled]="!state.indexer.isIndexing()"
+            [backgroundColor]="state.accentColor()"
+            color="#ffffff"
+            (tap)="state.scanLibraryAsync(true)"
+          />
         </div>
 
         <!-- Runtime Info -->
@@ -125,8 +158,39 @@ import { MobileAppStateService } from './mobile-app-state.service';
 export class MobileSettingsComponent {
   readonly state = inject(MobileAppStateService);
 
-  setGapless(enabled: boolean): void {
-    this.state.settings.set('useGaplessPlayback', enabled);
-    this.state.playback.syncTransitionMode();
+  onFollowSystemThemeChange(args: any): void {
+    const next = Boolean(args?.value);
+    if (next !== this.state.settings.settings().followSystemTheme) {
+      this.state.appearance.setFollowSystemTheme(next);
+    }
+  }
+
+  onLightBackgroundChange(args: any): void {
+    const next = Boolean(args?.value);
+    if (next !== this.state.settings.settings().useLightBackgroundTheme) {
+      this.state.appearance.setUseLightBackgroundTheme(next);
+    }
+  }
+
+  onWaveScrubberChange(args: any): void {
+    const next = Boolean(args?.value);
+    if (next !== this.state.useWaveScrubber()) {
+      this.state.useWaveScrubber.set(next);
+    }
+  }
+
+  onGaplessChange(args: any): void {
+    const next = Boolean(args?.value);
+    if (next !== this.state.settings.settings().useGaplessPlayback) {
+      this.state.settings.set('useGaplessPlayback', next);
+      this.state.playback.syncTransitionMode();
+    }
+  }
+
+  onReplayGainChange(args: any): void {
+    const next = Boolean(args?.value);
+    if (next !== this.state.settings.settings().useReplayGainNormalization) {
+      this.state.settings.set('useReplayGainNormalization', next);
+    }
   }
 }

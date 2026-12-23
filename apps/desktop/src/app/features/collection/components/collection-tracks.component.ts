@@ -25,7 +25,6 @@ import {
   DpIconComponent,
   DpLoveComponent,
   DpPlaybackIndicatorComponent,
-  DpRatingComponent,
   DpVirtualListComponent,
   isSecondaryMouseButton,
 } from '@dyad/ui';
@@ -42,7 +41,6 @@ import { COLLECTION_STYLES } from '../collection.styles';
 export type TracksTableSortColumn = 'title' | TrackColumnKey;
 
 const CANONICAL_COLUMNS: readonly TrackColumnKey[] = [
-  'rating',
   'love',
   'artists',
   'album',
@@ -57,7 +55,6 @@ const CANONICAL_COLUMNS: readonly TrackColumnKey[] = [
 ];
 
 const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
-  rating: 'rating',
   love: 'love',
   artists: 'artists',
   album: 'album',
@@ -78,7 +75,6 @@ const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
     DpVirtualListComponent,
     DpIconComponent,
     DpIconButtonComponent,
-    DpRatingComponent,
     DpLoveComponent,
     DpPlaybackIndicatorComponent,
   ],
@@ -198,13 +194,7 @@ const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
 
               @for (col of visibleColumns(); track col) {
                 <div [class]="columnWidthClass(col)">
-                  @if (col === 'rating') {
-                    <dp-rating
-                      [rating]="track.rating"
-                      [size]="12"
-                      (ratingChange)="onRatingChange(track, $event)"
-                    />
-                  } @else if (col === 'love') {
+                  @if (col === 'love') {
                     <dp-love
                       [love]="track.love"
                       [size]="12"
@@ -247,8 +237,7 @@ export class CollectionTracksComponent {
       .filter(Boolean);
     const visibleSet = new Set<string>(rawVisible);
 
-    // Ensure rating/love honor global showRating/showLove flags
-    if (!s.showRating) visibleSet.delete('rating');
+    // Ensure love honors global showLove flag
     if (s.showLove && !rawVisible.includes('love') && rawVisible.length > 0) {
       // If showLove is explicitly enabled in settings, surface love column alongside visible columns
       visibleSet.add('love');
@@ -336,8 +325,6 @@ export class CollectionTracksComponent {
 
   columnWidthClass(col: TrackColumnKey): string {
     switch (col) {
-      case 'rating':
-        return 'dp-tracks-col-rating';
       case 'love':
         return 'dp-tracks-col-love';
       case 'number':
@@ -446,10 +433,6 @@ export class CollectionTracksComponent {
     return current !== undefined && (current.id === track.id || current.path === track.path);
   }
 
-  onRatingChange(track: TrackModel, rating: number): void {
-    void this.data.updateTrackRatingAsync(track, rating);
-  }
-
   onLoveChange(track: TrackModel, love: number): void {
     this.data.updateTrackLove(track, love);
   }
@@ -473,8 +456,6 @@ export class CollectionTracksComponent {
     switch (col) {
       case 'title':
         return SortHelper.compareStrings(a.title, b.title, prefixes);
-      case 'rating':
-        return a.rating - b.rating || SortHelper.compareStrings(a.title, b.title, prefixes);
       case 'love':
         return a.love - b.love || SortHelper.compareStrings(a.title, b.title, prefixes);
       case 'artists':

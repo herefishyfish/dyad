@@ -1,10 +1,12 @@
 import { Inject, Injectable, computed, signal } from '@angular/core';
-import { Utils } from '@nativescript/core';
+import { Application, Screen, Utils, isAndroid } from '@nativescript/core';
 import {
   getAndroidRustLoadError,
   initAndroidRustContext,
   isAndroidRustJniAvailable,
 } from '../adapters/mobile-rust-jni';
+import { ScreenRect, measureNativeRect } from './mobile-motion';
+import { showMobileSnackbar } from './mobile-snackbar';
 import {
   Album,
   AlbumArtworkRepository,
@@ -107,8 +109,32 @@ export class MobileAppStateService {
   readonly activeTab = signal<MobileNavTab>('library');
   readonly librarySegment = signal<MobileLibrarySegment>('albums');
   readonly nowPlayingOpen = signal<boolean>(false);
+  readonly nowPlayingHeroRect = signal<ScreenRect | null>(null);
+  readonly queueOpen = signal<boolean>(false);
   readonly equalizerOpen = signal<boolean>(false);
+  readonly useWaveScrubber = signal<boolean>(false);
   readonly initialized = signal<boolean>(false);
+
+  // Responsive layout geometry (in DIPs)
+  readonly screenWidthDip = signal<number>(390);
+
+  readonly albumCardWidth = computed<number>(() => {
+    const horizontalPad = 24;
+    const gap = 12;
+    const avail = Math.max(300, this.screenWidthDip() - horizontalPad);
+    const cols = avail >= 600 ? 3 : 2;
+    return Math.floor((avail - gap * (cols - 1)) / cols);
+  });
+  readonly albumCardHeight = computed<number>(() => this.albumCardWidth() + 58);
+  readonly nowPlayingArtSize = computed<number>(() =>
+    Math.max(220, Math.min(320, Math.floor(this.screenWidthDip() - 56)))
+  );
+
+  private libraryBackHandler: (() => boolean) | null = null;
+  private playlistBackHandler: (() => boolean) | null = null;
+  private nowPlayingCloseHandler: (() => void) | null = null;
+  private miniThumbEl: unknown = null;
+  private androidPermissionsRequested = false;
 
   readonly tracks = signal<TrackModel[]>([]);
   readonly playlists = signal<Playlist[]>([]);
@@ -210,6 +236,8 @@ export class MobileAppStateService {
 
   async initializeAsync(): Promise<void> {
     if (this.initialized()) return;
+    this.updateScreenMetrics();
+    this.requestAndroidPermissions();
     try {
       const androidCtx = Utils?.android?.getApplicationContext?.();
       if (androidCtx) {
@@ -225,6 +253,8 @@ export class MobileAppStateService {
     );
 
     await this.settings.initializeAsync();
+    // Lock software volume to unity gain so Android hardware volume buttons get full 0 dB dynamic range
+    this.playback.setVolume(1.0);
     this.appearance.refreshThemes();
     this.translator.applyLanguage(this.settings.get('language'));
 
@@ -332,12 +362,14 @@ export class MobileAppStateService {
           `[Dyad][Mobile] Scan complete: total=0 (+${summary.addedCount} added, ${summary.updatedCount} updated)`
         );
       }
-      this.notificationService.show(
+      this.notificationService.dismiss();
+      await this.showToastAsync(
         `Scan complete: ${total} tracks (+${summary.addedCount} added, ${summary.updatedCount} updated)`,
         { icon: 'las la-check', severity: 'success', autoDismissMs: 3000 }
       );
     } catch (err) {
-      this.notificationService.show(`Scan failed: ${err instanceof Error ? err.message : String(err)}`, {
+      this.notificationService.dismiss();
+      await this.showToastAsync(`Scan failed: ${err instanceof Error ? err.message : String(err)}`, {
         icon: 'las la-exclamation-triangle',
         severity: 'error',
         autoDismissMs: 4000,
@@ -354,11 +386,31 @@ export class MobileAppStateService {
     const seedPaths = this.playback.currentTrack ? [this.playback.currentTrack.path] : [];
     await this.playlistService.createStaticPlaylistAsync(targetFolder, trimmed, seedPaths);
     await this.reloadPlaylistsAsync();
-    this.notificationService.show(`Created playlist "${trimmed}"`, {
+    await this.showToastAsync(`Created playlist "${trimmed}"`, {
       icon: 'las la-list',
       severity: 'success',
       autoDismissMs: 2500,
     });
+  }
+
+  async showToastAsync(
+    message: string,
+    fallback: { icon: string; severity?: 'info' | 'success' | 'warning' | 'error'; autoDismissMs?: number }
+  ): Promise<void> {
+    const isError = fallback.severity === 'error';
+    const shownNatively = await showMobileSnackbar(message, {
+      backgroundColor: isError ? '#4c1d24' : '#1e2230',
+      textColor: '#f4f6fb',
+      actionTextColor: this.accentColor(),
+      hideDelay: fallback.autoDismissMs ?? 3000,
+    });
+    if (!shownNatively) {
+      this.notificationService.show(message, {
+        icon: fallback.icon,
+        severity: fallback.severity,
+        autoDismissMs: fallback.autoDismissMs ?? 3000,
+      });
+    }
   }
 
   async getTracksForPlaylistAsync(playlist: Playlist): Promise<TrackModel[]> {
@@ -411,12 +463,176 @@ export class MobileAppStateService {
     }
   }
 
-  updateCurrentTrackRating(rating: number): void {
-    const track = this.playback.currentTrack;
-    if (!track) return;
-    track.rating = rating;
-    this.trackRepository.updateRating(track.id, rating);
-    this.reloadLibraryFromDb();
+  async shuffleTracksAsync(list: readonly TrackModel[]): Promise<void> {
+    if (list.length === 0) return;
+    if (!this.playback.isShuffled) {
+      this.playback.toggleIsShuffled();
+    }
+    const randomStart = list[Math.floor(Math.random() * list.length)];
+    await this.playback.enqueueAndPlayTracksAsync(list, randomStart);
+  }
+
+  async shuffleAllAsync(): Promise<void> {
+    await this.shuffleTracksAsync(this.tracks());
+  }
+
+  registerLibraryBackHandler(handler: (() => boolean) | null): void {
+    this.libraryBackHandler = handler;
+  }
+
+  registerPlaylistBackHandler(handler: (() => boolean) | null): void {
+    this.playlistBackHandler = handler;
+  }
+
+  registerMiniThumbElement(el: unknown | null): void {
+    this.miniThumbEl = el ?? null;
+  }
+
+  measureMiniThumbRect(): ScreenRect | null {
+    return measureNativeRect(this.miniThumbEl);
+  }
+
+  registerNowPlayingCloseHandler(handler: (() => void) | null): void {
+    this.nowPlayingCloseHandler = handler;
+  }
+
+  openNowPlaying(fromRect?: ScreenRect | null): void {
+    this.nowPlayingHeroRect.set(fromRect ?? this.measureMiniThumbRect());
+    this.nowPlayingOpen.set(true);
+  }
+
+  requestCloseNowPlaying(): void {
+    if (!this.nowPlayingOpen()) return;
+    if (this.nowPlayingCloseHandler) {
+      this.nowPlayingCloseHandler();
+    } else {
+      this.nowPlayingOpen.set(false);
+      this.nowPlayingHeroRect.set(null);
+    }
+  }
+
+  /**
+   * Handles Android hardware/gesture Back press by popping the top-most mobile layer.
+   * Returns `true` if handled inside the app, `false` to let Android background the task.
+   */
+  handleBackNavigation(): boolean {
+    if (this.equalizerOpen()) {
+      this.equalizerOpen.set(false);
+      return true;
+    }
+    if (this.queueOpen()) {
+      this.queueOpen.set(false);
+      return true;
+    }
+    if (this.nowPlayingOpen()) {
+      this.requestCloseNowPlaying();
+      return true;
+    }
+    if (this.activeTab() === 'library' && this.libraryBackHandler?.()) {
+      return true;
+    }
+    if (this.activeTab() === 'playlists' && this.playlistBackHandler?.()) {
+      return true;
+    }
+    if (this.activeTab() !== 'library') {
+      this.activeTab.set('library');
+      return true;
+    }
+    return false;
+  }
+
+  updateScreenMetrics(): void {
+    try {
+      const w = Screen?.mainScreen?.widthDIPs;
+      if (typeof w === 'number' && Number.isFinite(w) && w > 0) {
+        this.screenWidthDip.set(Math.round(w));
+      }
+    } catch {
+      // Ignore outside native runtime
+    }
+  }
+
+  syncAndroidSystemBarAppearance(isLightBackground: boolean): void {
+    if (!isAndroid) return;
+    try {
+      const activity = Application.android?.foregroundActivity || Application.android?.startActivity;
+      const win = activity?.getWindow?.();
+      if (!win) return;
+      const sdk = android.os.Build.VERSION.SDK_INT;
+      if (sdk >= 30) {
+        const controller = win.getInsetsController?.();
+        if (controller) {
+          const flags =
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+          controller.setSystemBarsAppearance(isLightBackground ? flags : 0, flags);
+        }
+      }
+    } catch {
+      // Ignore on unsupported Android builds
+    }
+  }
+
+  private requestAndroidPermissions(): void {
+    if (!isAndroid || this.androidPermissionsRequested) return;
+    try {
+      const activity = Application.android?.foregroundActivity || Application.android?.startActivity;
+      if (!activity) return;
+
+      this.androidPermissionsRequested = true;
+      const sdk = android.os.Build.VERSION.SDK_INT;
+      const needed: string[] = [];
+      const checkPerm = (perm: string): void => {
+        try {
+          if (activity.checkSelfPermission(perm) !== android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            needed.push(perm);
+          }
+        } catch {
+          // Ignore unknown permission on older APIs
+        }
+      };
+      if (sdk >= 33) {
+        checkPerm('android.permission.READ_MEDIA_AUDIO');
+        checkPerm('android.permission.READ_MEDIA_IMAGES');
+        checkPerm('android.permission.POST_NOTIFICATIONS');
+      } else {
+        checkPerm('android.permission.READ_EXTERNAL_STORAGE');
+      }
+      if (needed.length > 0 && typeof activity.requestPermissions === 'function') {
+        const javaArr = Array.create(java.lang.String, needed.length);
+        for (let i = 0; i < needed.length; i++) {
+          javaArr[i] = needed[i];
+        }
+        activity.requestPermissions(javaArr, 4108);
+      }
+    } catch {
+      // Ignore outside native Android
+    }
+  }
+
+  formatAudioQuality(track: TrackModel | undefined): string {
+    if (!track) return '';
+    const ext = this.fs.getFileExtension(track.fileName || track.path).replace(/^\./, '').toUpperCase();
+    const parts: string[] = [];
+    if (ext) parts.push(ext);
+    if (track.sampleRate > 0) {
+      const khz = track.sampleRate / 1000;
+      parts.push(`${Number.isInteger(khz) ? khz : khz.toFixed(1)} kHz`);
+    } else if (track.bitRate > 0) {
+      parts.push(`${track.bitRate} kbps`);
+    }
+    return parts.join(' · ');
+  }
+
+  formatTotalDuration(tracks: readonly TrackModel[]): string {
+    const totalSec = tracks.reduce((acc, t) => acc + Math.max(0, t.durationInSeconds || 0), 0);
+    const totalMin = Math.round(totalSec / 60);
+    if (totalMin < 60) {
+      return `${totalMin} min`;
+    }
+    const hrs = Math.floor(totalMin / 60);
+    const rem = totalMin % 60;
+    return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
   }
 
   updateCurrentTrackLove(love: number): void {

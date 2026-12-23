@@ -31,7 +31,6 @@ import {
   DpIconComponent,
   DpLoveComponent,
   DpPlaybackIndicatorComponent,
-  DpRatingComponent,
   DpSemanticZoomComponent,
   DpSplitPaneComponent,
   DpVirtualGridComponent,
@@ -77,7 +76,6 @@ const TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string }> = [
     DpVirtualGridComponent,
     DpIconComponent,
     DpIconButtonComponent,
-    DpRatingComponent,
     DpLoveComponent,
     DpSemanticZoomComponent,
     DpPlaybackIndicatorComponent,
@@ -311,13 +309,6 @@ const TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string }> = [
                     <span class="dp-track-subtitle">{{ track.artists.join(', ') }}</span>
                   }
                 </div>
-                @if (showRating()) {
-                  <dp-rating
-                    [rating]="track.rating"
-                    [size]="12"
-                    (ratingChange)="onRatingChange(track, $event)"
-                  />
-                }
                 @if (showLove()) {
                   <dp-love
                     [love]="track.love"
@@ -365,7 +356,6 @@ export class CollectionArtistsComponent {
   readonly albumCardHeight = computed(() => this.albumCoverSize() + (this.useCompactYearView() ? 48 : 62));
   readonly useCompactYearView = computed(() => this.settings.settings().useCompactYearView);
   readonly useCompactTrackListView = computed(() => this.settings.settings().useCompactTrackListView);
-  readonly showRating = computed(() => this.settings.settings().showRating);
   readonly showLove = computed(() => this.settings.settings().showLove);
   readonly artistRowHeight = computed(() => (this.showArtistImages() ? 42 : 30));
   readonly trackRowHeight = computed(() => (this.useCompactTrackListView() ? 28 : 42));
@@ -731,10 +721,6 @@ export class CollectionArtistsComponent {
   isPlayingTrack(track: TrackModel): boolean {
     const current = this.playback.state().currentTrack;
     return current !== undefined && (current.id === track.id || current.path === track.path);
-  }
-
-  onRatingChange(track: TrackModel, rating: number): void {
-    void this.data.updateTrackRatingAsync(track, rating);
   }
 
   onLoveChange(track: TrackModel, love: number): void {

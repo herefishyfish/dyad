@@ -20,11 +20,7 @@ import {
   resampleFrequencyBins,
   smoothVisualizerBins,
 } from '../playback/visualizer.math';
-import {
-  computeRatingFromStarClick,
-  computeStarState,
-  nextLoveState,
-} from '../playback/rating-love.math';
+import { nextLoveState } from '../playback/rating-love.math';
 
 describe('slider.math', () => {
   it('converts values to fractions and quantized stepped values accurately', () => {
@@ -134,24 +130,6 @@ describe('visualizer.math', () => {
 });
 
 describe('rating-love.math', () => {
-  it('computes star full/half/empty states across 0..10 scale', () => {
-    expect(computeStarState(0, 1)).toBe('empty');
-    expect(computeStarState(1, 1)).toBe('half');
-    expect(computeStarState(2, 1)).toBe('full');
-    expect(computeStarState(7, 3)).toBe('full');
-    expect(computeStarState(7, 4)).toBe('half');
-    expect(computeStarState(7, 5)).toBe('empty');
-    expect(computeStarState(10, 5)).toBe('full');
-  });
-
-  it('computes half-star and full-star clicks and resets when clicking the same value', () => {
-    expect(computeRatingFromStarClick(0, 3, true)).toBe(5);
-    expect(computeRatingFromStarClick(0, 3, false)).toBe(6);
-    expect(computeRatingFromStarClick(5, 3, true)).toBe(0); // clicking same resets to 0
-    expect(computeRatingFromStarClick(6, 3, false)).toBe(0);
-    expect(computeRatingFromStarClick(6, 5, false)).toBe(10);
-  });
-
   it('cycles love state 0 -> 1 -> -1 -> 0', () => {
     expect(nextLoveState(0)).toBe(1);
     expect(nextLoveState(1)).toBe(-1);

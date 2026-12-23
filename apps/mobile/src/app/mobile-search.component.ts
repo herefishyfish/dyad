@@ -1,22 +1,28 @@
 import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, computed, inject } from '@angular/core';
 import { Album, Artist, TrackModel } from '@dyad/core';
-import { DpIconComponent, DpSearchBoxComponent } from '@dyad/ui';
+import { DpIconComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
 
 @Component({
   selector: 'dp-mobile-search',
   standalone: true,
-  imports: [DpIconComponent, DpSearchBoxComponent],
+  imports: [DpIconComponent],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-page">
       <div class="m-search-header" [style.borderBottomColor]="state.borderColor()">
-        <dp-search-box
-          [value]="state.searchService.searchText()"
-          placeholder="Search artists, albums, tracks..."
-          (valueChange)="state.searchService.setSearchText($event)"
-          (cleared)="state.searchService.clear()"
+        <M3SearchBar
+          class="m-search-bar"
+          variant="filled"
+          hint="Search artists, albums, tracks..."
+          [text]="state.searchService.searchText()"
+          [backgroundColor]="state.cardBg()"
+          [color]="state.primaryText()"
+          [textFieldHintColor]="state.secondaryText()"
+          (textChange)="onSearchTextChange($event)"
+          (submit)="onSearchSubmit($event)"
+          (clear)="state.searchService.clear()"
         />
       </div>
 
@@ -58,7 +64,11 @@ import { MobileAppStateService } from './mobile-app-state.service';
               @for (album of results().albums.slice(0, 8); track album.albumKey) {
                 <div class="dp-btn m-entity-row" (tap)="playAlbum(album)">
                   <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(album.albumKey)">
-                    <dp-icon name="las la-compact-disc" [size]="18" color="#ffffff" />
+                    @if (album.artworkId) {
+                      <img class="m-mini-img" [src]="album.artworkId" />
+                    } @else {
+                      <dp-icon name="las la-compact-disc" [size]="18" color="#ffffff" />
+                    }
                   </div>
                   <div class="m-track-info">
                     <span class="m-row-title" [style.color]="state.primaryText()">{{ album.albumTitle }}</span>
@@ -74,7 +84,11 @@ import { MobileAppStateService } from './mobile-app-state.service';
               @for (track of results().tracks.slice(0, 30); track track.path) {
                 <div class="dp-btn m-track-row" (tap)="playTrack(track)">
                   <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
-                    <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                    @if (track.artworkId) {
+                      <img class="m-mini-img" [src]="track.artworkId" />
+                    } @else {
+                      <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                    }
                   </div>
                   <div class="m-track-info">
                     <span class="m-row-title" [style.color]="state.primaryText()">{{ track.title }}</span>
@@ -99,6 +113,21 @@ export class MobileSearchComponent {
     const r = this.results();
     return r.artists.length + r.albums.length + r.tracks.length;
   });
+
+  onSearchTextChange(args: any): void {
+    const next = String(args?.value ?? args?.object?.text ?? '');
+    if (next !== this.state.searchService.searchText()) {
+      this.state.searchService.setSearchText(next);
+    }
+  }
+
+  onSearchSubmit(args: any): void {
+    try {
+      args?.object?.dismissSoftInput?.();
+    } catch {
+      // Ignore outside native runtime
+    }
+  }
 
   playArtist(artist: Artist): void {
     const tracks = this.state.getTracksForArtist(artist.name);

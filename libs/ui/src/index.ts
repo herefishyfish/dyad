@@ -27,7 +27,6 @@ export * from './lib/playback/visualizer.math';
 export * from './lib/playback/dp-visualizer.component';
 export * from './lib/playback/dp-playback-indicator.component';
 export * from './lib/playback/rating-love.math';
-export * from './lib/playback/dp-rating.component';
 export * from './lib/playback/dp-love.component';
 
 // 5. Overlays & chrome primitives

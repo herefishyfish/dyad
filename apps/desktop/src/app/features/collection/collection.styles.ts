@@ -589,11 +589,6 @@ export const COLLECTION_STYLES = `
   flex-shrink: 0;
 }
 
-.dp-tracks-col-rating {
-  width: 92;
-  flex-shrink: 0;
-}
-
 .dp-tracks-col-love {
   width: 36;
   flex-shrink: 0;

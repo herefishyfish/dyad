@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
-    <style name="LaunchScreenThemeBase" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <style name="LaunchScreenThemeBase" parent="Theme.Material3Expressive.DayNight.NoActionBar">
         <item name="toolbarStyle">@style/NativeScriptToolbarStyle</item>
-        <item name="colorPrimary">@color/ns_primary</item>
+        <item name="colorPrimary">@color/ns_accent</item>
         <item name="colorPrimaryDark">@color/ns_primaryDark</item>
         <item name="colorAccent">@color/ns_accent</item>
         <item name="android:windowBackground">@color/ns_primary</item>
@@ -10,11 +10,17 @@
 
     <style name="LaunchScreenTheme" parent="LaunchScreenThemeBase" />
 
-    <style name="AppThemeBase" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <style name="AppThemeBase" parent="Theme.Material3Expressive.DayNight.NoActionBar">
         <item name="toolbarStyle">@style/NativeScriptToolbarStyle</item>
-        <item name="colorPrimary">@color/ns_primary</item>
+        <item name="colorPrimary">@color/ns_accent</item>
         <item name="colorPrimaryDark">@color/ns_primaryDark</item>
         <item name="colorAccent">@color/ns_accent</item>
+        <item name="colorSurface">#101218</item>
+        <item name="colorSurfaceContainer">#141720</item>
+        <item name="colorSurfaceContainerHigh">#1a1e2b</item>
+        <item name="colorOnSurface">#f4f6fb</item>
+        <item name="colorOnSurfaceVariant">#8c95aa</item>
+        <item name="colorOutline">#232838</item>
         <item name="android:windowBackground">@color/ns_primary</item>
         <item name="android:statusBarColor">#161822</item>
         <item name="android:navigationBarColor">#161822</item>

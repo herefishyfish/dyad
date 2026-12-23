@@ -14,7 +14,6 @@ export interface TrackColumnConfigItem {
 }
 
 const ALL_TRACK_COLUMNS: ReadonlyArray<{ key: TrackColumnKey; label: string }> = [
-  { key: 'rating', label: 'Rating' },
   { key: 'love', label: 'Love' },
   { key: 'artists', label: 'Artists' },
   { key: 'album', label: 'Album' },

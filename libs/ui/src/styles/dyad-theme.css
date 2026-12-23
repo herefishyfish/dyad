@@ -726,42 +726,8 @@ dp-split-pane {
 }
 
 /* ============================================================================
- * Rating & Love (dp-rating / dp-love)
+ * Love (dp-love)
  * ============================================================================ */
-
-.dp-rating {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 2;
-}
-
-.dp-rating-star {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: transparent;
-}
-
-.dp-rating-hit-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: row;
-  width: 100%;
-  height: 100%;
-}
-
-.dp-rating-hit-half {
-  flex-grow: 1;
-  height: 100%;
-  background-color: transparent;
-}
 
 .dp-love {
   padding: 2 4;

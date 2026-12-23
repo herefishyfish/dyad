@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { Playlist, TrackModel } from '@dyad/core';
 import { DpAccentButtonComponent, DpIconComponent, DpVirtualListComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
@@ -31,7 +31,11 @@ import { MobileAppStateService } from './mobile-app-state.service';
             <ng-template let-track>
               <div class="dp-btn m-track-row" (tap)="playTrack(track)">
                 <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
-                  <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                  @if (track.artworkId) {
+                    <img class="m-mini-img" [src]="track.artworkId" />
+                  } @else {
+                    <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                  }
                 </div>
                 <div class="m-track-info">
                   <span class="m-row-title" [style.color]="state.primaryText()">{{ track.title }}</span>
@@ -84,12 +88,26 @@ import { MobileAppStateService } from './mobile-app-state.service';
     </div>
   `,
 })
-export class MobilePlaylistsComponent {
+export class MobilePlaylistsComponent implements OnInit, OnDestroy {
   readonly state = inject(MobileAppStateService);
 
   readonly newPlaylistName = signal<string>('');
   readonly selectedPlaylist = signal<Playlist | null>(null);
   readonly playlistTracks = signal<TrackModel[]>([]);
+
+  ngOnInit(): void {
+    this.state.registerPlaylistBackHandler(() => {
+      if (this.selectedPlaylist()) {
+        this.backToList();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.state.registerPlaylistBackHandler(null);
+  }
 
   onNameInput(event: any): void {
     const val = event?.target?.value ?? event?.object?.value ?? event?.value ?? '';
