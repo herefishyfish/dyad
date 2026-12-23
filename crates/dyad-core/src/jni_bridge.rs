@@ -15,10 +15,27 @@ use jni::errors::{LogErrorAndDefault, Result as JResult};
 use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JString};
 use jni::sys::{jboolean, jdouble, jint, jlong};
 use jni::{Env, EnvUnowned};
+use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::Once;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Once, OnceLock, RwLock};
 
 static NDK_CONTEXT_INIT: Once = Once::new();
+static NEXT_HANDLE_ID: AtomicI64 = AtomicI64::new(1);
+static AUDIO_HANDLES: OnceLock<RwLock<HashMap<jlong, Arc<DyadAudioEngine>>>> = OnceLock::new();
+static DB_HANDLES: OnceLock<RwLock<HashMap<jlong, Arc<DyadDatabase>>>> = OnceLock::new();
+
+fn audio_table() -> &'static RwLock<HashMap<jlong, Arc<DyadAudioEngine>>> {
+    AUDIO_HANDLES.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn db_table() -> &'static RwLock<HashMap<jlong, Arc<DyadDatabase>>> {
+    DB_HANDLES.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn next_handle_id() -> jlong {
+    NEXT_HANDLE_ID.fetch_add(1, Ordering::Relaxed)
+}
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -57,20 +74,30 @@ fn read_required_bytes(env: &Env<'_>, arr: &JByteArray<'_>, name: &str) -> Resul
     }
 }
 
-fn handle_as_audio<'a>(handle: jlong) -> Result<&'a DyadAudioEngine, String> {
-    if handle == 0 {
+fn handle_as_audio(handle: jlong) -> Result<Arc<DyadAudioEngine>, String> {
+    if handle <= 0 {
         return Err("Null audio engine handle".to_string());
     }
-    let ptr = handle as usize as *const DyadAudioEngine;
-    unsafe { ptr.as_ref() }.ok_or_else(|| "Null audio engine handle".to_string())
+    let guard = audio_table()
+        .read()
+        .map_err(|_| "Audio handle table lock poisoned".to_string())?;
+    guard
+        .get(&handle)
+        .cloned()
+        .ok_or_else(|| format!("Invalid or destroyed audio engine handle: {handle}"))
 }
 
-fn handle_as_db<'a>(handle: jlong) -> Result<&'a DyadDatabase, String> {
-    if handle == 0 {
+fn handle_as_db(handle: jlong) -> Result<Arc<DyadDatabase>, String> {
+    if handle <= 0 {
         return Err("Null database handle".to_string());
     }
-    let ptr = handle as usize as *const DyadDatabase;
-    unsafe { ptr.as_ref() }.ok_or_else(|| "Null database handle".to_string())
+    let guard = db_table()
+        .read()
+        .map_err(|_| "Database handle table lock poisoned".to_string())?;
+    guard
+        .get(&handle)
+        .cloned()
+        .ok_or_else(|| format!("Invalid or destroyed database handle: {handle}"))
 }
 
 fn jni_i32<'caller, F>(mut unowned_env: EnvUnowned<'caller>, f: F) -> jint
@@ -181,8 +208,18 @@ pub extern "system" fn Java_com_dyad_audio_DyadCoreJni_nativeAudioCreate<'caller
     clear_last_error();
     unowned_env
         .with_env(|_env| -> JResult<jlong> {
-            let ptr = Box::into_raw(Box::new(DyadAudioEngine::new()));
-            Ok(ptr as usize as jlong)
+            let id = next_handle_id();
+            let engine = Arc::new(DyadAudioEngine::new());
+            match audio_table().write() {
+                Ok(mut guard) => {
+                    guard.insert(id, engine);
+                    Ok(id)
+                }
+                Err(_) => {
+                    set_last_error("Audio handle table lock poisoned".to_string());
+                    Ok(0)
+                }
+            }
         })
         .resolve::<LogErrorAndDefault>()
 }
@@ -193,13 +230,14 @@ pub extern "system" fn Java_com_dyad_audio_DyadCoreJni_nativeAudioDestroy<'calle
     _class: JClass<'caller>,
     handle: jlong,
 ) {
-    if handle == 0 {
+    if handle <= 0 {
         return;
     }
     let _ = unowned_env
         .with_env(|_env| -> JResult<()> {
-            let ptr = handle as usize as *mut DyadAudioEngine;
-            let _ = unsafe { Box::from_raw(ptr) };
+            if let Ok(mut guard) = audio_table().write() {
+                guard.remove(&handle);
+            }
             Ok(())
         })
         .resolve::<LogErrorAndDefault>();
@@ -522,8 +560,18 @@ pub extern "system" fn Java_com_dyad_audio_DyadCoreJni_nativeDbCreate<'caller>(
     clear_last_error();
     unowned_env
         .with_env(|_env| -> JResult<jlong> {
-            let ptr = Box::into_raw(Box::new(DyadDatabase::new()));
-            Ok(ptr as usize as jlong)
+            let id = next_handle_id();
+            let db = Arc::new(DyadDatabase::new());
+            match db_table().write() {
+                Ok(mut guard) => {
+                    guard.insert(id, db);
+                    Ok(id)
+                }
+                Err(_) => {
+                    set_last_error("Database handle table lock poisoned".to_string());
+                    Ok(0)
+                }
+            }
         })
         .resolve::<LogErrorAndDefault>()
 }
@@ -534,13 +582,14 @@ pub extern "system" fn Java_com_dyad_audio_DyadCoreJni_nativeDbDestroy<'caller>(
     _class: JClass<'caller>,
     handle: jlong,
 ) {
-    if handle == 0 {
+    if handle <= 0 {
         return;
     }
     let _ = unowned_env
         .with_env(|_env| -> JResult<()> {
-            let ptr = handle as usize as *mut DyadDatabase;
-            let _ = unsafe { Box::from_raw(ptr) };
+            if let Ok(mut guard) = db_table().write() {
+                guard.remove(&handle);
+            }
             Ok(())
         })
         .resolve::<LogErrorAndDefault>();
