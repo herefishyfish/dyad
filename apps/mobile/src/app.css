@@ -698,8 +698,24 @@ dp-mobile-equalizer-sheet {
   bottom: 0;
   display: flex;
   flex-direction: column;
-  padding: 12 20 20 20;
-  gap: 12;
+  padding: 6 20 20 20;
+  gap: 10;
+}
+
+.m-np-grabber-row {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 4 0 2 0;
+}
+
+.m-np-grabber {
+  width: 38;
+  height: 4;
+  border-radius: 2;
+  background-color: #3e455c;
 }
 
 .m-np-header {

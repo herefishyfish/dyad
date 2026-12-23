@@ -206,6 +206,8 @@ export class MobileAppStateService {
   readonly borderColor = computed<string>(() => this.appearance.tokens()['--theme-pane-separators'] ?? '#232838');
 
   private lyricsTrackPath = '';
+  private lastTappedTrackPath = '';
+  private lastTappedTrackAtMs = 0;
 
   constructor(
     readonly settings: SettingsService,
@@ -454,6 +456,28 @@ export class MobileAppStateService {
 
   async playTrackFromListAsync(list: readonly TrackModel[], track: TrackModel): Promise<void> {
     await this.playback.enqueueAndPlayTracksAsync(list, track);
+  }
+
+  /**
+   * Single tap starts playing the track; double-tap within 450 ms opens Now Playing.
+   */
+  handleTrackTap(list: readonly TrackModel[], track: TrackModel, sourceEl?: unknown): void {
+    const now = Date.now();
+    const isDoubleTap =
+      this.lastTappedTrackPath === track.path && now - this.lastTappedTrackAtMs <= 450;
+    this.lastTappedTrackPath = track.path;
+    this.lastTappedTrackAtMs = now;
+
+    if (isDoubleTap) {
+      this.lastTappedTrackAtMs = 0;
+      if (this.playback.currentTrack?.path !== track.path) {
+        void this.playTrackFromListAsync(list, track);
+      }
+      this.openNowPlaying(this.measureMiniThumbRect() ?? measureNativeRect(sourceEl));
+      return;
+    }
+
+    void this.playTrackFromListAsync(list, track);
   }
 
   async playAlbumAsync(album: Album): Promise<void> {

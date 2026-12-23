@@ -21,7 +21,14 @@ import {
 import { MobileAppStateService, MobileNavTab } from './mobile-app-state.service';
 import { MobileEqualizerSheetComponent } from './mobile-equalizer-sheet.component';
 import { MobileLibraryComponent } from './mobile-library.component';
-import { animateSlideFadeIn, animateTapBounce, measureNativeRect } from './mobile-motion';
+import {
+  animateSlideFadeIn,
+  animateSnapBack,
+  animateTapBounce,
+  animateTrackSwipeTransition,
+  measureNativeRect,
+  setNativeDragTransform,
+} from './mobile-motion';
 import { MobileNowPlayingSheetComponent } from './mobile-now-playing-sheet.component';
 import { MobilePlaylistsComponent } from './mobile-playlists.component';
 import { MobileSearchComponent } from './mobile-search.component';
@@ -109,7 +116,12 @@ import { MobileSettingsComponent } from './mobile-settings.component';
             </div>
 
             <div class="m-mini-body">
-              <div class="dp-btn m-mini-tap-area" (tap)="openNowPlayingSheet()">
+              <div
+                class="dp-btn m-mini-tap-area"
+                #miniSwipeContent
+                (tap)="openNowPlayingSheet()"
+                (pan)="onMiniPlayerPan($event)"
+              >
                 <div class="m-mini-thumb" #miniThumb [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
                   @if (track.artworkId) {
                     <img class="m-mini-img" [src]="track.artworkId" />
@@ -124,13 +136,13 @@ import { MobileSettingsComponent } from './mobile-settings.component';
               </div>
 
               <div class="m-mini-controls">
-                <div class="dp-btn m-icon-touch" (tap)="tapControl($event); state.playback.playPreviousAsync()">
+                <div class="dp-btn m-icon-touch" (tap)="skipMiniAnimated('previous', $event)">
                   <dp-icon name="las la-step-backward" [size]="20" [color]="state.secondaryText()" />
                 </div>
                 <div class="dp-btn m-icon-touch" (tap)="tapControl($event); state.playback.togglePlaybackAsync()">
                   <dp-icon [name]="playbackState().canPause ? 'las la-pause' : 'las la-play'" [size]="22" [color]="state.primaryText()" />
                 </div>
-                <div class="dp-btn m-icon-touch" (tap)="tapControl($event); state.playback.playNextAsync()">
+                <div class="dp-btn m-icon-touch" (tap)="skipMiniAnimated('next', $event)">
                   <dp-icon name="las la-step-forward" [size]="20" [color]="state.primaryText()" />
                 </div>
               </div>
@@ -174,9 +186,13 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
   private readonly miniThumbRef = viewChild<ElementRef>('miniThumb');
   private readonly miniWrapRef = viewChild<ElementRef>('miniWrap');
+  private readonly miniSwipeContentRef = viewChild<ElementRef>('miniSwipeContent');
   private readonly tabContentRef = viewChild<ElementRef>('tabContent');
   private hadMiniPlayer = false;
   private lastTab: MobileNavTab | null = null;
+  private miniPanActive = false;
+  private miniLastDx = 0;
+  private suppressMiniTapUntil = 0;
 
   readonly navTabs: ReadonlyArray<{ id: MobileNavTab; label: string; icon: string }> = [
     { id: 'library', label: 'Library', icon: 'las la-music' },
@@ -244,8 +260,76 @@ export class MobileShellComponent implements OnInit, OnDestroy {
   }
 
   openNowPlayingSheet(): void {
+    if (Date.now() < this.suppressMiniTapUntil) {
+      return;
+    }
     const rect = measureNativeRect(this.miniThumbRef());
     this.state.openNowPlaying(rect);
+  }
+
+  skipMiniAnimated(direction: 'next' | 'previous', event?: unknown): void {
+    if (event) {
+      animateTapBounce(event);
+    }
+    animateTrackSwipeTransition(
+      this.miniSwipeContentRef(),
+      direction,
+      () => {
+        if (direction === 'next') {
+          void this.state.playback.playNextAsync();
+        } else {
+          void this.state.playback.playPreviousAsync();
+        }
+      },
+      72,
+      120,
+      200,
+      1.0
+    );
+  }
+
+  onMiniPlayerPan(args: any): void {
+    const state = Number(args?.state ?? 0);
+    const dx = Number(args?.deltaX ?? 0);
+    const dy = Number(args?.deltaY ?? 0);
+
+    if (state === 1) {
+      this.miniPanActive = false;
+      this.miniLastDx = 0;
+      return;
+    }
+
+    if (state === 2) {
+      if (!this.miniPanActive) {
+        if (Math.abs(dx) < 10 || Math.abs(dy) > Math.abs(dx)) {
+          return;
+        }
+        this.miniPanActive = true;
+      }
+      this.miniLastDx = dx;
+      const clampedDx = Math.max(-110, Math.min(110, dx));
+      const alpha = 1 - Math.min(0.4, Math.abs(clampedDx) / 140);
+      setNativeDragTransform(this.miniSwipeContentRef(), clampedDx, 0, 0, alpha);
+      return;
+    }
+
+    if (state === 3 || state === 4) {
+      if (!this.miniPanActive) {
+        return;
+      }
+      const finalDx = Number.isFinite(dx) && dx !== 0 ? dx : this.miniLastDx;
+      this.miniPanActive = false;
+      this.miniLastDx = 0;
+      this.suppressMiniTapUntil = Date.now() + 260;
+
+      if (finalDx < -50) {
+        this.skipMiniAnimated('next');
+      } else if (finalDx > 50) {
+        this.skipMiniAnimated('previous');
+      } else {
+        animateSnapBack(this.miniSwipeContentRef(), 180, 1.0);
+      }
+    }
   }
 
   tapControl(event: unknown): void {

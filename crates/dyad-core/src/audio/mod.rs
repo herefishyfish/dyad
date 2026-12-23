@@ -91,6 +91,7 @@ struct SharedAudioState {
     status: Mutex<InternalStatus>,
     analyser: Mutex<SpectrumAnalyser>,
     playing_flag: AtomicBool,
+    stream_alive: AtomicBool,
     sample_rate: AtomicU32,
     ended_seq: AtomicU64,
     preloaded_seq: AtomicU64,
@@ -125,6 +126,7 @@ struct OutputStreamController {
 
 enum OutputCommand {
     OpenDevice(Option<String>, std::sync::mpsc::Sender<Result<u32, String>>),
+    EnsureOpen(std::sync::mpsc::Sender<Result<u32, String>>),
     Shutdown,
 }
 
@@ -155,6 +157,7 @@ impl DyadAudioEngine {
             }),
             analyser: Mutex::new(SpectrumAnalyser::new()),
             playing_flag: AtomicBool::new(false),
+            stream_alive: AtomicBool::new(false),
             sample_rate: AtomicU32::new(48000),
             ended_seq: AtomicU64::new(0),
             preloaded_seq: AtomicU64::new(0),
@@ -179,9 +182,10 @@ impl DyadAudioEngine {
         // Spawn decoder + DSP worker thread
         let shared_dec = Arc::clone(&shared);
         let cmd_dec = Arc::clone(&cmd_queue);
+        let out_tx_dec = out_tx.clone();
         let decode_thread = thread::Builder::new()
             .name("dyad-audio-dsp".to_string())
-            .spawn(move || run_decode_dsp_loop(shared_dec, cmd_dec))
+            .spawn(move || run_decode_dsp_loop(shared_dec, cmd_dec, out_tx_dec))
             .expect("spawn audio dsp thread");
 
         Self {
@@ -427,24 +431,58 @@ fn run_output_controller(
     shared: Arc<SharedAudioState>,
 ) {
     let mut ctrl = OutputStreamController { stream: None };
+    let mut last_device_id: Option<String> = None;
     while let Ok(cmd) = rx.recv() {
         match cmd {
             OutputCommand::OpenDevice(device_id, reply) => {
+                last_device_id = device_id.clone();
                 // Drop existing stream cleanly before opening new one
                 ctrl.stream = None;
-                match open_cpal_stream(device_id.as_deref(), Arc::clone(&shared)) {
+                shared.stream_alive.store(false, Ordering::Release);
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    open_cpal_stream(device_id.as_deref(), Arc::clone(&shared))
+                }))
+                .unwrap_or_else(|_| Err("Audio output stream panicked while opening".to_string()));
+                match result {
                     Ok((holder, sr)) => {
                         shared.sample_rate.store(sr, Ordering::Release);
+                        shared.stream_alive.store(true, Ordering::Release);
                         ctrl.stream = Some(holder);
                         let _ = reply.send(Ok(sr));
                     }
                     Err(e) => {
+                        eprintln!("[dyad-core] open_cpal_stream failed: {e}");
+                        let _ = reply.send(Err(e));
+                    }
+                }
+            }
+            OutputCommand::EnsureOpen(reply) => {
+                if ctrl.stream.is_some() && shared.stream_alive.load(Ordering::Acquire) {
+                    let _ = reply.send(Ok(shared.sample_rate.load(Ordering::Acquire)));
+                    continue;
+                }
+                ctrl.stream = None;
+                shared.stream_alive.store(false, Ordering::Release);
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    open_cpal_stream(last_device_id.as_deref(), Arc::clone(&shared))
+                }))
+                .unwrap_or_else(|_| Err("Audio output stream panicked while reopening".to_string()));
+                match result {
+                    Ok((holder, sr)) => {
+                        shared.sample_rate.store(sr, Ordering::Release);
+                        shared.stream_alive.store(true, Ordering::Release);
+                        ctrl.stream = Some(holder);
+                        let _ = reply.send(Ok(sr));
+                    }
+                    Err(e) => {
+                        eprintln!("[dyad-core] reopen_cpal_stream failed: {e}");
                         let _ = reply.send(Err(e));
                     }
                 }
             }
             OutputCommand::Shutdown => {
                 ctrl.stream = None;
+                shared.stream_alive.store(false, Ordering::Release);
                 break;
             }
         }
@@ -478,8 +516,14 @@ fn open_cpal_stream(
     let channels = supported.channels() as usize;
     let config: StreamConfig = supported.config();
 
-    let err_fn = |err| {
-        eprintln!("[dyad-core] audio stream error: {err}");
+    let shared_for_err = Arc::clone(&shared);
+    let err_fn = move |err: cpal::Error| {
+        let msg = err.to_string();
+        eprintln!("[dyad-core] audio stream error: {msg}");
+        // Non-fatal Xrun shouldn't tear down the stream; disconnects / invalidations should reopen
+        if !msg.to_ascii_lowercase().contains("xrun") {
+            shared_for_err.stream_alive.store(false, Ordering::Release);
+        }
     };
 
     let stream = match supported.sample_format() {
@@ -557,7 +601,17 @@ where
 fn run_decode_dsp_loop(
     shared: Arc<SharedAudioState>,
     cmd_queue: Arc<(Mutex<VecDeque<EngineCommand>>, Condvar)>,
+    out_tx: std::sync::mpsc::Sender<OutputCommand>,
 ) {
+    let ensure_output_open = |shared: &Arc<SharedAudioState>, out_tx: &std::sync::mpsc::Sender<OutputCommand>| {
+        if shared.stream_alive.load(Ordering::Acquire) {
+            return;
+        }
+        let (ack_tx, ack_rx) = std::sync::mpsc::channel();
+        if out_tx.send(OutputCommand::EnsureOpen(ack_tx)).is_ok() {
+            let _ = ack_rx.recv_timeout(Duration::from_secs(2));
+        }
+    };
     let mut mixer = DualDeckMixer::new();
     let mut eq = TenBandEqualizer::new(shared.sample_rate.load(Ordering::Acquire) as f32);
     let mut gain = GainSmoother::new(shared.sample_rate.load(Ordering::Acquire) as f32, 1.0);
@@ -566,6 +620,7 @@ fn run_decode_dsp_loop(
     let mut playback_rate: f64 = 1.0;
     let mut state = PlaybackState::Stopped;
     let mut chunk = vec![0.0f32; 1024 * 2];
+    let mut last_reopen_attempt = std::time::Instant::now() - Duration::from_secs(10);
 
     loop {
         // 1. Drain all pending commands
@@ -602,6 +657,7 @@ fn run_decode_dsp_loop(
                                 state = if paused {
                                     PlaybackState::Paused
                                 } else {
+                                    ensure_output_open(&shared, &out_tx);
                                     PlaybackState::Playing
                                 };
                                 shared
@@ -634,6 +690,7 @@ fn run_decode_dsp_loop(
                     }
                     EngineCommand::Resume => {
                         if state == PlaybackState::Paused && mixer.has_active() {
+                            ensure_output_open(&shared, &out_tx);
                             state = PlaybackState::Playing;
                             shared.playing_flag.store(true, Ordering::Release);
                             shared.status.lock().unwrap().state = state;
@@ -730,6 +787,13 @@ fn run_decode_dsp_loop(
 
         if state != PlaybackState::Playing {
             continue;
+        }
+
+        if !shared.stream_alive.load(Ordering::Acquire)
+            && last_reopen_attempt.elapsed() >= Duration::from_millis(500)
+        {
+            last_reopen_attempt = std::time::Instant::now();
+            ensure_output_open(&shared, &out_tx);
         }
 
         // Wait until ring buffer has room for another chunk

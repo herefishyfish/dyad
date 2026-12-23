@@ -111,7 +111,7 @@ import {
         <div class="m-list-fill" #drillTrackList>
           <dp-virtual-list [items]="drillTracks()" [itemHeight]="60">
             <ng-template let-track>
-              <div class="dp-btn m-track-row" (tap)="playTrack(drillTracks(), track)">
+              <div class="dp-btn m-track-row" (tap)="playTrack(drillTracks(), track, $event)">
                 @if (isCurrentTrack(track)) {
                   <dp-playback-indicator [isPlaying]="state.playback.state().canPause" [color]="state.accentColor()" />
                 } @else {
@@ -220,7 +220,7 @@ import {
             <div class="m-list-fill">
               <dp-virtual-list [items]="state.tracks()" [itemHeight]="60">
                 <ng-template let-track>
-                  <div class="dp-btn m-track-row" (tap)="playTrack(state.tracks(), track)">
+                  <div class="dp-btn m-track-row" (tap)="playTrack(state.tracks(), track, $event)">
                     <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
                       @if (track.artworkId) {
                         <img class="m-mini-img" [src]="track.artworkId" />
@@ -385,8 +385,8 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
     return this.currentTrackPath() === track.path;
   }
 
-  playTrack(list: readonly TrackModel[], track: TrackModel): void {
-    void this.state.playTrackFromListAsync(list, track);
+  playTrack(list: readonly TrackModel[], track: TrackModel, event?: unknown): void {
+    this.state.handleTrackTap(list, track, event);
   }
 
   playDrillAll(event?: unknown): void {

@@ -463,3 +463,163 @@ export function animateTapBounce(el: unknown): void {
     }
   }
 }
+
+/**
+ * Applies immediate finger-following drag transforms (in DIPs) during a pan gesture.
+ */
+export function setNativeDragTransform(
+  el: unknown,
+  dxDip: number,
+  dyDip: number,
+  rotationDeg = 0,
+  alpha = 1
+): void {
+  const nativeView = unwrapAndroidView(el);
+  if (!nativeView) {
+    return;
+  }
+  try {
+    const density = getDensity();
+    nativeView.animate?.()?.cancel?.();
+    centerPivot(nativeView);
+    nativeView.setTranslationX?.(dxDip * density);
+    nativeView.setTranslationY?.(dyDip * density);
+    nativeView.setRotation?.(rotationDeg);
+    nativeView.setAlpha?.(Math.max(0.1, Math.min(1, alpha)));
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Springs a view smoothly back to its resting identity transform after a cancelled drag.
+ */
+export function animateSnapBack(el: unknown, durationMs = 220, targetScale = 1.0): void {
+  const nativeView = unwrapAndroidView(el);
+  if (!nativeView) {
+    return;
+  }
+  try {
+    centerPivot(nativeView);
+    nativeView.animate?.()?.cancel?.();
+    const anim = nativeView
+      .animate()
+      .translationX(0)
+      .translationY(0)
+      .rotation(0)
+      .alpha(1)
+      .scaleX(targetScale)
+      .scaleY(targetScale)
+      .setDuration(durationMs);
+    const interp = createEmphasizedDecelerate();
+    if (interp) {
+      anim.setInterpolator(interp);
+    }
+    anim.start();
+  } catch {
+    try {
+      nativeView.setTranslationX?.(0);
+      nativeView.setTranslationY?.(0);
+      nativeView.setRotation?.(0);
+      nativeView.setAlpha?.(1);
+      nativeView.setScaleX?.(targetScale);
+      nativeView.setScaleY?.(targetScale);
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+/**
+ * Animated horizontal track change transition:
+ * Glides the current artwork/content out in the swipe direction, commits the track change,
+ * snaps to the opposite edge, and slides the incoming track smoothly into center.
+ */
+export function animateTrackSwipeTransition(
+  el: unknown,
+  direction: 'next' | 'previous',
+  onCommit: () => void,
+  distanceDip = 120,
+  durationOutMs = 140,
+  durationInMs = 230,
+  targetScale = 1.0
+): void {
+  const nativeView = unwrapAndroidView(el);
+  if (!nativeView) {
+    onCommit();
+    return;
+  }
+  let committed = false;
+  const commitAndSlideIn = (): void => {
+    if (committed) return;
+    committed = true;
+    try {
+      onCommit();
+    } catch {
+      // Ignore callback error
+    }
+    try {
+      const density = getDensity();
+      const enterOffsetPx = (direction === 'next' ? distanceDip : -distanceDip) * density * 0.7;
+      nativeView.animate?.()?.cancel?.();
+      centerPivot(nativeView);
+      nativeView.setTranslationX?.(enterOffsetPx);
+      nativeView.setTranslationY?.(0);
+      nativeView.setRotation?.(0);
+      nativeView.setAlpha?.(0.15);
+      nativeView.setScaleX?.(targetScale * 0.96);
+      nativeView.setScaleY?.(targetScale * 0.96);
+
+      const inAnim = nativeView
+        .animate()
+        .translationX(0)
+        .alpha(1)
+        .scaleX(targetScale)
+        .scaleY(targetScale)
+        .setDuration(durationInMs);
+      const interp = createEmphasizedDecelerate();
+      if (interp) {
+        inAnim.setInterpolator(interp);
+      }
+      inAnim.start();
+    } catch {
+      try {
+        nativeView.setTranslationX?.(0);
+        nativeView.setRotation?.(0);
+        nativeView.setAlpha?.(1);
+        nativeView.setScaleX?.(targetScale);
+        nativeView.setScaleY?.(targetScale);
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
+  try {
+    const density = getDensity();
+    const exitPx = (direction === 'next' ? -distanceDip : distanceDip) * density;
+    const exitRot = direction === 'next' ? -4 : 4;
+    nativeView.animate?.()?.cancel?.();
+    centerPivot(nativeView);
+    const outAnim = nativeView
+      .animate()
+      .translationX(exitPx)
+      .rotation(exitRot)
+      .alpha(0.1)
+      .setDuration(durationOutMs);
+    const interp = createEmphasizedDecelerate();
+    if (interp) {
+      outAnim.setInterpolator(interp);
+    }
+    const runnable = createRunnable(commitAndSlideIn);
+    if (runnable && typeof outAnim.withEndAction === 'function') {
+      outAnim.withEndAction(runnable);
+      setTimeout(commitAndSlideIn, durationOutMs + 80);
+    } else {
+      setTimeout(commitAndSlideIn, durationOutMs);
+    }
+    outAnim.start();
+  } catch {
+    commitAndSlideIn();
+  }
+}

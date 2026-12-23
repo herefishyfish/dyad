@@ -82,7 +82,7 @@ import { MobileAppStateService } from './mobile-app-state.service';
             @if (results().tracks.length > 0) {
               <span class="m-section-label" [style.color]="state.secondaryText()">TRACKS ({{ results().tracks.length }})</span>
               @for (track of results().tracks.slice(0, 30); track track.path) {
-                <div class="dp-btn m-track-row" (tap)="playTrack(track)">
+                <div class="dp-btn m-track-row" (tap)="playTrack(track, $event)">
                   <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
                     @if (track.artworkId) {
                       <img class="m-mini-img" [src]="track.artworkId" />
@@ -140,7 +140,7 @@ export class MobileSearchComponent {
     void this.state.playAlbumAsync(album);
   }
 
-  playTrack(track: TrackModel): void {
-    void this.state.playTrackFromListAsync(this.results().tracks, track);
+  playTrack(track: TrackModel, event?: unknown): void {
+    this.state.handleTrackTap(this.results().tracks, track, event);
   }
 }

@@ -29,7 +29,7 @@ import { MobileAppStateService } from './mobile-app-state.service';
         <div class="m-list-fill">
           <dp-virtual-list [items]="playlistTracks()" [itemHeight]="58">
             <ng-template let-track>
-              <div class="dp-btn m-track-row" (tap)="playTrack(track)">
+              <div class="dp-btn m-track-row" (tap)="playTrack(track, $event)">
                 <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
                   @if (track.artworkId) {
                     <img class="m-mini-img" [src]="track.artworkId" />
@@ -139,7 +139,7 @@ export class MobilePlaylistsComponent implements OnInit, OnDestroy {
     }
   }
 
-  playTrack(track: TrackModel): void {
-    void this.state.playTrackFromListAsync(this.playlistTracks(), track);
+  playTrack(track: TrackModel, event?: unknown): void {
+    this.state.handleTrackTap(this.playlistTracks(), track, event);
   }
 }

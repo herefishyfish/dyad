@@ -22,12 +22,14 @@ public final class DyadCoreJni {
         try {
             System.loadLibrary("dyad_core");
             loaded = true;
-            tryAutoInitContext();
         } catch (Throwable t) {
             error = t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage());
         }
         AVAILABLE = loaded;
         LOAD_ERROR = error;
+        if (AVAILABLE) {
+            tryAutoInitContext();
+        }
     }
 
     private DyadCoreJni() {}

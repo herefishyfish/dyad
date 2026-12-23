@@ -11,6 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { isAndroid } from '@nativescript/core';
 import { LoopMode, LyricsParser, TrackModel } from '@dyad/core';
 import {
   DpDrawerComponent,
@@ -27,7 +28,10 @@ import {
   animateSharedHeroIn,
   animateSharedHeroOut,
   animateSlideFadeIn,
+  animateSnapBack,
   animateTapBounce,
+  animateTrackSwipeTransition,
+  setNativeDragTransform,
 } from './mobile-motion';
 
 @Component({
@@ -50,8 +54,13 @@ import {
         #npOverlay
         [style.backgroundColor]="state.mainBg()"
       >
+        <!-- Drag handle affordance -->
+        <div class="m-np-grabber-row" (pan)="onNowPlayingPan($event, false)">
+          <div class="m-np-grabber"></div>
+        </div>
+
         <!-- Header -->
-        <div class="m-np-header">
+        <div class="m-np-header" (pan)="onNowPlayingPan($event, false)">
           <div class="dp-btn m-icon-touch" (tap)="closeSheet()">
             <dp-icon name="las la-angle-down" [size]="22" [color]="state.primaryText()" />
           </div>
@@ -66,8 +75,8 @@ import {
           </div>
         </div>
 
-        <!-- Cover Art OR Lyrics Panel -->
-        <div class="m-np-stage">
+        <!-- Cover Art OR Lyrics Panel (swipe down to minimize, swipe left/right to skip track) -->
+        <div class="m-np-stage" (pan)="onNowPlayingPan($event, !showLyrics())">
           @if (!showLyrics()) {
             <div
               class="m-np-art"
@@ -107,7 +116,7 @@ import {
         </div>
 
         <!-- Track Info + Love -->
-        <div class="m-np-meta-row">
+        <div class="m-np-meta-row" (pan)="onNowPlayingPan($event, true)">
           <div class="m-np-meta-text">
             <span class="m-np-title" [style.color]="state.primaryText()">{{ currentTrack()?.title || 'Nothing Playing' }}</span>
             <span class="m-np-artist" [style.color]="state.secondaryText()">{{ currentTrack()?.artists?.join(', ') || '' }}</span>
@@ -123,7 +132,7 @@ import {
         </div>
 
         @if (currentTrack()?.albumTitle) {
-          <div class="m-np-album-row">
+          <div class="m-np-album-row" (pan)="onNowPlayingPan($event, true)">
             <span class="m-np-album" [style.color]="state.secondaryText()">{{ currentTrack()!.albumTitle }}</span>
           </div>
         }
@@ -142,19 +151,20 @@ import {
             />
           } @else {
             <M3Slider
+              #npSlider
               class="m-np-slider"
               [minValue]="0"
               [maxValue]="sliderMaxSeconds()"
-              [value]="sliderValueSeconds()"
               [color]="state.accentColor()"
               [trackFillColor]="state.accentColor()"
               [thumbColor]="state.accentColor()"
               [trackBackgroundColor]="state.borderColor()"
-              (valueChange)="onSliderSeek($event)"
+              (loaded)="onSliderLoaded($event)"
+              (valueChange)="onSliderValueChange($event)"
             />
           }
           <div class="m-np-times">
-            <span class="m-time-text" [style.color]="state.secondaryText()">{{ state.formatDuration(playbackState().progress.progressSeconds) }}</span>
+            <span class="m-time-text" [style.color]="state.secondaryText()">{{ state.formatDuration(displayedProgressSeconds()) }}</span>
             <span class="m-time-text" [style.color]="state.secondaryText()">{{ state.formatDuration(playbackState().progress.totalSeconds) }}</span>
           </div>
         </div>
@@ -164,13 +174,13 @@ import {
           <div class="dp-btn m-icon-touch" (tap)="state.playback.toggleIsShuffled()">
             <dp-icon name="las la-random" [size]="22" [color]="playbackState().isShuffled ? state.accentColor() : state.secondaryText()" />
           </div>
-          <div class="dp-btn m-icon-touch" (tap)="state.playback.playPreviousAsync()">
+          <div class="dp-btn m-icon-touch" (tap)="skipTrackAnimated('previous', $event)">
             <dp-icon name="las la-step-backward" [size]="28" [color]="state.primaryText()" />
           </div>
           <div class="dp-btn m-np-play-circle" [style.backgroundColor]="state.accentColor()" (tap)="togglePlayWithBounce($event)">
             <dp-icon [name]="playbackState().canPause ? 'las la-pause' : 'las la-play'" [size]="30" color="#ffffff" />
           </div>
-          <div class="dp-btn m-icon-touch" (tap)="state.playback.playNextAsync()">
+          <div class="dp-btn m-icon-touch" (tap)="skipTrackAnimated('next', $event)">
             <dp-icon name="las la-step-forward" [size]="28" [color]="state.primaryText()" />
           </div>
           <div class="dp-btn m-icon-touch" (tap)="state.playback.toggleLoopMode()">
@@ -235,10 +245,13 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
   readonly LoopMode = LoopMode;
 
   readonly showLyrics = signal<boolean>(false);
+  readonly isUserScrubbing = signal<boolean>(false);
+  readonly scrubPreviewSeconds = signal<number | null>(null);
 
   private readonly npOverlayRef = viewChild<ElementRef>('npOverlay');
   private readonly npArtRef = viewChild<ElementRef>('npArt');
   private readonly npLyricsRef = viewChild<ElementRef>('npLyrics');
+  private readonly npSliderRef = viewChild<ElementRef>('npSlider');
 
   private wasOpen = false;
   private isClosing = false;
@@ -246,6 +259,12 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
   private lastCanPause: boolean | null = null;
   private lastShowLyrics: boolean | null = null;
   private pauseSettleTimer: ReturnType<typeof setTimeout> | null = null;
+  private isProgrammaticSliderSync = false;
+  private sliderTouchListenerAttached = false;
+  private sliderTouchListenerRef: unknown = null;
+  private panAxis: 'none' | 'vertical' | 'horizontal' = 'none';
+  private lastPanDx = 0;
+  private lastPanDy = 0;
 
   readonly playbackState = computed(() => this.state.playback.state());
   readonly currentTrack = computed(() => this.playbackState().currentTrack);
@@ -253,6 +272,9 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
   readonly sliderMaxSeconds = computed(() => Math.max(1, this.playbackState().progress.totalSeconds || 0));
   readonly sliderValueSeconds = computed(() =>
     Math.min(this.sliderMaxSeconds(), Math.max(0, this.playbackState().progress.progressSeconds || 0))
+  );
+  readonly displayedProgressSeconds = computed(
+    () => this.scrubPreviewSeconds() ?? this.playbackState().progress.progressSeconds
   );
 
   readonly syncedLines = computed(() => this.state.currentLyrics()?.syncedLines ?? []);
@@ -304,7 +326,37 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
         this.isClosing = false;
         this.lastCanPause = null;
         this.lastShowLyrics = null;
+        this.isUserScrubbing.set(false);
+        this.scrubPreviewSeconds.set(null);
+        this.sliderTouchListenerAttached = false;
+        this.sliderTouchListenerRef = null;
+        this.panAxis = 'none';
         this.clearPauseSettleTimer();
+      }
+    });
+
+    // Programmatically sync M3Slider position without triggering feedback seeks
+    effect(() => {
+      const open = this.state.nowPlayingOpen();
+      const scrubbing = this.isUserScrubbing();
+      const sliderEl = this.npSliderRef();
+      const val = this.sliderValueSeconds();
+      const maxVal = this.sliderMaxSeconds();
+      if (!open || scrubbing || !sliderEl) {
+        return;
+      }
+      const view = sliderEl.nativeElement;
+      if (!view) return;
+      this.isProgrammaticSliderSync = true;
+      try {
+        if (typeof view.maxValue === 'number' && view.maxValue !== maxVal) {
+          view.maxValue = maxVal;
+        }
+        view.value = Math.min(maxVal, Math.max(0, val));
+      } catch {
+        // Ignore on detached native views
+      } finally {
+        this.isProgrammaticSliderSync = false;
       }
     });
 
@@ -377,6 +429,103 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     void this.state.playback.togglePlaybackAsync();
   }
 
+  skipTrackAnimated(direction: 'next' | 'previous', event?: unknown): void {
+    if (event) {
+      animateTapBounce(event);
+    }
+    const targetScale = this.playbackState().canPause ? 1.0 : 0.92;
+    const artEl = this.showLyrics() ? null : this.npArtRef();
+    animateTrackSwipeTransition(
+      artEl,
+      direction,
+      () => {
+        if (direction === 'next') {
+          void this.state.playback.playNextAsync();
+        } else {
+          void this.state.playback.playPreviousAsync();
+        }
+      },
+      120,
+      140,
+      230,
+      targetScale
+    );
+  }
+
+  onNowPlayingPan(args: any, allowHorizontalSwipe: boolean): void {
+    if (!this.state.nowPlayingOpen() || this.isClosing) {
+      return;
+    }
+    const state = Number(args?.state ?? 0);
+    const dx = Number(args?.deltaX ?? 0);
+    const dy = Number(args?.deltaY ?? 0);
+
+    if (state === 1) {
+      this.panAxis = 'none';
+      this.lastPanDx = 0;
+      this.lastPanDy = 0;
+      return;
+    }
+
+    if (state === 2) {
+      if (this.panAxis === 'none') {
+        if (Math.abs(dy) < 10 && Math.abs(dx) < 10) {
+          return;
+        }
+        if (allowHorizontalSwipe && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          this.panAxis = 'horizontal';
+        } else if (dy > 0) {
+          this.panAxis = 'vertical';
+        } else {
+          return;
+        }
+      }
+
+      this.lastPanDx = dx;
+      this.lastPanDy = dy;
+
+      if (this.panAxis === 'vertical') {
+        const clampedDy = Math.max(0, dy);
+        const alpha = 1 - Math.min(0.28, clampedDy / 420);
+        setNativeDragTransform(this.npOverlayRef(), 0, clampedDy, 0, alpha);
+      } else if (this.panAxis === 'horizontal') {
+        const artEl = this.npArtRef();
+        if (artEl) {
+          const rot = Math.max(-9, Math.min(9, dx * 0.035));
+          const alpha = 1 - Math.min(0.35, Math.abs(dx) / 260);
+          setNativeDragTransform(artEl, dx, 0, rot, alpha);
+        }
+      }
+      return;
+    }
+
+    if (state === 3 || state === 4) {
+      const axis = this.panAxis;
+      const finalDx = Number.isFinite(dx) && dx !== 0 ? dx : this.lastPanDx;
+      const finalDy = Number.isFinite(dy) && dy !== 0 ? dy : this.lastPanDy;
+      this.panAxis = 'none';
+      this.lastPanDx = 0;
+      this.lastPanDy = 0;
+
+      if (axis === 'vertical') {
+        if (finalDy > 85) {
+          this.closeSheet();
+        } else {
+          animateSnapBack(this.npOverlayRef(), 220, 1.0);
+        }
+      } else if (axis === 'horizontal') {
+        const targetScale = this.playbackState().canPause ? 1.0 : 0.92;
+        if (finalDx < -60) {
+          this.skipTrackAnimated('next');
+        } else if (finalDx > 60) {
+          this.skipTrackAnimated('previous');
+        } else {
+          animateSnapBack(this.npArtRef(), 220, targetScale);
+        }
+      }
+    }
+  }
+
   toggleLyrics(): void {
     const next = !this.showLyrics();
     this.showLyrics.set(next);
@@ -385,9 +534,57 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     }
   }
 
-  onSliderSeek(args: any): void {
+  onSliderLoaded(args: any): void {
+    if (!isAndroid || this.sliderTouchListenerAttached) {
+      return;
+    }
+    try {
+      const nativeSlider = args?.object?.android ?? args?.object?.nativeViewProtected;
+      if (!nativeSlider || typeof nativeSlider.addOnSliderTouchListener !== 'function') {
+        return;
+      }
+      const TouchListener = (com as any)?.google?.android?.material?.slider?.Slider?.OnSliderTouchListener;
+      if (typeof TouchListener !== 'function') {
+        return;
+      }
+      const listener = new TouchListener({
+        onStartTrackingTouch: () => {
+          this.isUserScrubbing.set(true);
+        },
+        onStopTrackingTouch: (slider: any) => {
+          const finalSec = Number(slider?.getValue?.());
+          this.isUserScrubbing.set(false);
+          this.scrubPreviewSeconds.set(null);
+          if (Number.isFinite(finalSec)) {
+            this.seekTo(finalSec);
+          }
+        },
+      });
+      this.sliderTouchListenerRef = listener;
+      nativeSlider.addOnSliderTouchListener(listener);
+      this.sliderTouchListenerAttached = true;
+    } catch {
+      // Fall back to guarded valueChange handling
+    }
+  }
+
+  onSliderValueChange(args: any): void {
+    // Ignore programmatic [value] syncs from the 100ms playback poll!
+    if (this.isProgrammaticSliderSync) {
+      return;
+    }
     const sec = Number(args?.value);
-    if (Number.isFinite(sec)) {
+    if (!Number.isFinite(sec)) {
+      return;
+    }
+    if (this.sliderTouchListenerAttached) {
+      if (this.isUserScrubbing()) {
+        this.scrubPreviewSeconds.set(sec);
+      }
+      return;
+    }
+    // Non-Android fallback (e.g. iOS UISlider): only seek if user moved noticeably away from current progress
+    if (Math.abs(sec - this.playbackState().progress.progressSeconds) > 0.75) {
       this.seekTo(sec);
     }
   }
