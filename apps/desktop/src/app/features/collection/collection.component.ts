@@ -7,6 +7,7 @@ import {
   Optional,
   ViewChild,
   computed,
+  effect,
   signal,
 } from '@angular/core';
 import { Subscription } from 'rxjs';
@@ -132,25 +133,59 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
             </dp-accent-button>
           </div>
         } @else {
-          @switch (activeTabIndex()) {
-            @case (0) {
-              <dp-collection-artists (totalsChange)="onTotalsChange($event)" />
-            }
-            @case (1) {
-              <dp-collection-genres (totalsChange)="onTotalsChange($event)" />
-            }
-            @case (2) {
-              <dp-collection-albums (totalsChange)="onTotalsChange($event)" />
-            }
-            @case (3) {
-              <dp-collection-tracks (totalsChange)="onTotalsChange($event)" />
-            }
-            @case (4) {
-              <dp-collection-playlists (totalsChange)="onTotalsChange($event)" />
-            }
-            @case (5) {
-              <dp-collection-folders (totalsChange)="onTotalsChange($event)" />
-            }
+          @if (hasVisitedTab(0)) {
+            <div
+              class="dp-collection-tab-panel"
+              [style.display]="activeTabIndex() === 0 ? 'flex' : 'none'"
+              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+            >
+              <dp-collection-artists (totalsChange)="onTotalsChange(0, $event)" />
+            </div>
+          }
+          @if (hasVisitedTab(1)) {
+            <div
+              class="dp-collection-tab-panel"
+              [style.display]="activeTabIndex() === 1 ? 'flex' : 'none'"
+              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+            >
+              <dp-collection-genres (totalsChange)="onTotalsChange(1, $event)" />
+            </div>
+          }
+          @if (hasVisitedTab(2)) {
+            <div
+              class="dp-collection-tab-panel"
+              [style.display]="activeTabIndex() === 2 ? 'flex' : 'none'"
+              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+            >
+              <dp-collection-albums (totalsChange)="onTotalsChange(2, $event)" />
+            </div>
+          }
+          @if (hasVisitedTab(3)) {
+            <div
+              class="dp-collection-tab-panel"
+              [style.display]="activeTabIndex() === 3 ? 'flex' : 'none'"
+              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+            >
+              <dp-collection-tracks (totalsChange)="onTotalsChange(3, $event)" />
+            </div>
+          }
+          @if (hasVisitedTab(4)) {
+            <div
+              class="dp-collection-tab-panel"
+              [style.display]="activeTabIndex() === 4 ? 'flex' : 'none'"
+              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+            >
+              <dp-collection-playlists (totalsChange)="onTotalsChange(4, $event)" />
+            </div>
+          }
+          @if (hasVisitedTab(5)) {
+            <div
+              class="dp-collection-tab-panel"
+              [style.display]="activeTabIndex() === 5 ? 'flex' : 'none'"
+              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+            >
+              <dp-collection-folders (totalsChange)="onTotalsChange(5, $event)" />
+            </div>
           }
         }
       </div>
@@ -174,10 +209,18 @@ export class CollectionComponent implements OnDestroy {
 
   private readonly subs = new Subscription();
 
-  readonly totals = signal<CollectionTotals>({
-    trackCount: 0,
-    totalDurationMs: 0,
-    totalFileSizeBytes: 0,
+  private readonly totalsByTab = signal<Record<number, CollectionTotals>>({});
+  private readonly visitedTabs = signal<ReadonlySet<number>>(new Set());
+
+  readonly totals = computed<CollectionTotals>(() => {
+    const active = this.activeTabIndex();
+    return (
+      this.totalsByTab()[active] ?? {
+        trackCount: 0,
+        totalDurationMs: 0,
+        totalFileSizeBytes: 0,
+      }
+    );
   });
 
   readonly enabledTabs = computed<CollectionTabDefinition[]>(() => {
@@ -206,6 +249,15 @@ export class CollectionComponent implements OnDestroy {
     private readonly actions: CollectionActionsService,
     @Optional() @Inject(DYAD_SYSTEM_INTEGRATION) system?: ISystemIntegration,
   ) {
+    effect(() => {
+      const idx = this.activeTabIndex();
+      if (idx >= 0 && !this.visitedTabs().has(idx)) {
+        const next = new Set(this.visitedTabs());
+        next.add(idx);
+        this.visitedTabs.set(next);
+      }
+    });
+
     if (system) {
       this.subs.add(
         system.keyboardShortcut$.subscribe((shortcut) => {
@@ -241,8 +293,21 @@ export class CollectionComponent implements OnDestroy {
     this.searchService.clear();
   }
 
-  onTotalsChange(next: CollectionTotals): void {
-    this.totals.set(next);
+  hasVisitedTab(index: number): boolean {
+    return this.visitedTabs().has(index) || this.activeTabIndex() === index;
+  }
+
+  onTotalsChange(tabIndex: number, next: CollectionTotals): void {
+    const prev = this.totalsByTab()[tabIndex];
+    if (
+      prev &&
+      prev.trackCount === next.trackCount &&
+      prev.totalDurationMs === next.totalDurationMs &&
+      prev.totalFileSizeBytes === next.totalFileSizeBytes
+    ) {
+      return;
+    }
+    this.totalsByTab.update((map) => ({ ...map, [tabIndex]: next }));
   }
 
   onAddFolders(): void {

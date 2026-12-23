@@ -29,7 +29,7 @@ export type SettingsTabId = 'appearance' | 'behavior' | 'online' | 'shortcuts' |
             class="dp-btn"
             style="padding: 6 12; border-radius: 4;"
             [style.backgroundColor]="activeTab() === tab.id ? 'var(--theme-selected-item-background)' : 'transparent'"
-            (tap)="activeTab.set(tab.id)"
+            (tap)="selectTab(tab.id)"
           >
             <span
               style="font-size: 13; font-weight: 600;"
@@ -39,12 +39,30 @@ export type SettingsTabId = 'appearance' | 'behavior' | 'online' | 'shortcuts' |
         }
       </dp-title-bar>
 
-      @switch (activeTab()) {
-        @case ('appearance') { <dp-appearance-settings /> }
-        @case ('behavior') { <dp-behavior-settings /> }
-        @case ('online') { <dp-online-settings /> }
-        @case ('shortcuts') { <dp-shortcut-settings /> }
-        @case ('advanced') { <dp-advanced-settings /> }
+      @if (hasVisited('appearance')) {
+        <div [style.display]="activeTab() === 'appearance' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
+          <dp-appearance-settings />
+        </div>
+      }
+      @if (hasVisited('behavior')) {
+        <div [style.display]="activeTab() === 'behavior' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
+          <dp-behavior-settings />
+        </div>
+      }
+      @if (hasVisited('online')) {
+        <div [style.display]="activeTab() === 'online' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
+          <dp-online-settings />
+        </div>
+      }
+      @if (hasVisited('shortcuts')) {
+        <div [style.display]="activeTab() === 'shortcuts' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
+          <dp-shortcut-settings />
+        </div>
+      }
+      @if (hasVisited('advanced')) {
+        <div [style.display]="activeTab() === 'advanced' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
+          <dp-advanced-settings />
+        </div>
       }
     </div>
   `,
@@ -59,4 +77,18 @@ export class SettingsComponent {
   ];
 
   readonly activeTab = signal<SettingsTabId>('appearance');
+  private readonly visitedTabs = signal<ReadonlySet<SettingsTabId>>(new Set(['appearance']));
+
+  selectTab(id: SettingsTabId): void {
+    if (!this.visitedTabs().has(id)) {
+      const next = new Set(this.visitedTabs());
+      next.add(id);
+      this.visitedTabs.set(next);
+    }
+    this.activeTab.set(id);
+  }
+
+  hasVisited(id: SettingsTabId): boolean {
+    return this.visitedTabs().has(id) || this.activeTab() === id;
+  }
 }

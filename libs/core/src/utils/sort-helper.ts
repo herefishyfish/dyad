@@ -2,16 +2,39 @@ import { Album, Artist, Genre, Playlist, TrackModel } from '../models/domain.mod
 import { ArtistSplitter } from './artist-splitter';
 import { SearchHelper } from './search-helper';
 
+const NON_ASCII_RE = /[^\u0000-\u007f]/;
+const parsedPrefixCache = new Map<string, readonly string[]>();
+
+function getLowerPrefixesWithSpace(prefixesRaw: string): readonly string[] {
+  if (!prefixesRaw) return [];
+  let cached = parsedPrefixCache.get(prefixesRaw);
+  if (!cached) {
+    cached = ArtistSplitter.parseBracketedList(prefixesRaw)
+      .map((p) => `${p.toLowerCase()} `)
+      .filter((p) => p.length > 1);
+    if (parsedPrefixCache.size > 64) {
+      parsedPrefixCache.clear();
+    }
+    parsedPrefixCache.set(prefixesRaw, cached);
+  }
+  return cached;
+}
+
+function cmpAsc(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export class SortHelper {
   static stripSortPrefix(text: string, prefixesRaw: string): string {
     const trimmed = (text ?? '').trim();
     if (!trimmed) return '';
-    const prefixes = ArtistSplitter.parseBracketedList(prefixesRaw);
+    const prefixes = getLowerPrefixesWithSpace(prefixesRaw);
+    if (prefixes.length === 0) return trimmed;
     const lower = trimmed.toLowerCase();
-    for (const prefix of prefixes) {
-      const pLower = prefix.toLowerCase();
-      if (lower.startsWith(`${pLower} `)) {
-        return trimmed.slice(prefix.length + 1).trim();
+    for (let i = 0; i < prefixes.length; i++) {
+      const pSpace = prefixes[i];
+      if (lower.startsWith(pSpace)) {
+        return trimmed.slice(pSpace.length).trim();
       }
     }
     return trimmed;
@@ -19,30 +42,49 @@ export class SortHelper {
 
   static normalizeForSort(text: string, prefixesRaw = ''): string {
     const stripped = prefixesRaw ? SortHelper.stripSortPrefix(text, prefixesRaw) : (text ?? '').trim();
+    if (!stripped) return '';
+    if (!NON_ASCII_RE.test(stripped)) {
+      return stripped.toLowerCase();
+    }
     return SearchHelper.removeAccents(stripped).toLowerCase();
   }
 
   static compareStrings(a: string, b: string, prefixesRaw = '', descending = false): number {
     const na = SortHelper.normalizeForSort(a, prefixesRaw);
     const nb = SortHelper.normalizeForSort(b, prefixesRaw);
-    const cmp = na.localeCompare(nb);
+    const cmp = cmpAsc(na, nb);
     return descending ? -cmp : cmp;
   }
 
   static sortArtists(artists: readonly Artist[], prefixesRaw: string, descending = false): Artist[] {
-    return [...artists].sort((a, b) => {
-      if (a.isPinned && !b.isPinned) return -1;
-      if (!a.isPinned && b.isPinned) return 1;
-      return SortHelper.compareStrings(a.displayName, b.displayName, prefixesRaw, descending);
-    });
+    const dir = descending ? -1 : 1;
+    const keyed = artists.map((item) => ({
+      item,
+      pinned: item.isPinned ? 0 : 1,
+      key: SortHelper.normalizeForSort(item.displayName, prefixesRaw),
+    }));
+    keyed.sort((a, b) => a.pinned - b.pinned || cmpAsc(a.key, b.key) * dir);
+    return keyed.map((e) => e.item);
   }
 
   static sortGenres(genres: readonly Genre[], prefixesRaw: string, descending = false): Genre[] {
-    return [...genres].sort((a, b) => SortHelper.compareStrings(a.displayName, b.displayName, prefixesRaw, descending));
+    const dir = descending ? -1 : 1;
+    const keyed = genres.map((item) => ({
+      item,
+      key: SortHelper.normalizeForSort(item.displayName, prefixesRaw),
+    }));
+    keyed.sort((a, b) => cmpAsc(a.key, b.key) * dir);
+    return keyed.map((e) => e.item);
   }
 
   static sortPlaylists(playlists: readonly Playlist[], descending = false): Playlist[] {
-    return [...playlists].sort((a, b) => SortHelper.compareStrings(a.name, b.name, '', descending));
+    const dir = descending ? -1 : 1;
+    const keyed = playlists.map((item) => ({
+      item,
+      key: SortHelper.normalizeForSort(item.name, ''),
+    }));
+    keyed.sort((a, b) => cmpAsc(a.key, b.key) * dir);
+    return keyed.map((e) => e.item);
   }
 
   static sortAlbums(
@@ -50,55 +92,108 @@ export class SortHelper {
     order: string,
     prefixesRaw: string
   ): Album[] {
-    const list = [...albums];
     switch (order) {
-      case 'byAlbumTitleDescending':
-        return list.sort((a, b) => SortHelper.compareStrings(a.albumTitle, b.albumTitle, prefixesRaw, true));
       case 'byDateAdded':
-        return list.sort((a, b) => b.dateAdded - a.dateAdded);
+        return [...albums].sort((a, b) => b.dateAdded - a.dateAdded);
       case 'byDateCreated':
-        return list.sort((a, b) => b.dateFileCreated - a.dateFileCreated);
-      case 'byAlbumArtist':
-        return list.sort((a, b) =>
-          SortHelper.compareStrings(a.albumArtists[0] ?? '', b.albumArtists[0] ?? '', prefixesRaw, false) ||
-          SortHelper.compareStrings(a.albumTitle, b.albumTitle, prefixesRaw, false)
-        );
-      case 'byYearAscending':
-        return list.sort((a, b) => a.year - b.year || SortHelper.compareStrings(a.albumTitle, b.albumTitle, prefixesRaw));
-      case 'byYearDescending':
-        return list.sort((a, b) => b.year - a.year || SortHelper.compareStrings(a.albumTitle, b.albumTitle, prefixesRaw));
+        return [...albums].sort((a, b) => b.dateFileCreated - a.dateFileCreated);
       case 'byLastPlayed':
-        return list.sort((a, b) => b.dateLastPlayed - a.dateLastPlayed);
-      case 'random':
+        return [...albums].sort((a, b) => b.dateLastPlayed - a.dateLastPlayed);
+      case 'random': {
+        const list = [...albums];
         for (let i = list.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [list[i], list[j]] = [list[j], list[i]];
         }
         return list;
+      }
+      case 'byAlbumArtist': {
+        const keyed = albums.map((item) => ({
+          item,
+          artistKey: SortHelper.normalizeForSort(item.albumArtists[0] ?? '', prefixesRaw),
+          titleKey: SortHelper.normalizeForSort(item.albumTitle, prefixesRaw),
+        }));
+        keyed.sort((a, b) => cmpAsc(a.artistKey, b.artistKey) || cmpAsc(a.titleKey, b.titleKey));
+        return keyed.map((e) => e.item);
+      }
+      case 'byYearAscending': {
+        const keyed = albums.map((item) => ({
+          item,
+          titleKey: SortHelper.normalizeForSort(item.albumTitle, prefixesRaw),
+        }));
+        keyed.sort((a, b) => a.item.year - b.item.year || cmpAsc(a.titleKey, b.titleKey));
+        return keyed.map((e) => e.item);
+      }
+      case 'byYearDescending': {
+        const keyed = albums.map((item) => ({
+          item,
+          titleKey: SortHelper.normalizeForSort(item.albumTitle, prefixesRaw),
+        }));
+        keyed.sort((a, b) => b.item.year - a.item.year || cmpAsc(a.titleKey, b.titleKey));
+        return keyed.map((e) => e.item);
+      }
+      case 'byAlbumTitleDescending': {
+        const keyed = albums.map((item) => ({
+          item,
+          titleKey: SortHelper.normalizeForSort(item.albumTitle, prefixesRaw),
+        }));
+        keyed.sort((a, b) => -cmpAsc(a.titleKey, b.titleKey));
+        return keyed.map((e) => e.item);
+      }
       case 'byAlbumTitleAscending':
-      default:
-        return list.sort((a, b) => SortHelper.compareStrings(a.albumTitle, b.albumTitle, prefixesRaw, false));
+      default: {
+        const keyed = albums.map((item) => ({
+          item,
+          titleKey: SortHelper.normalizeForSort(item.albumTitle, prefixesRaw),
+        }));
+        keyed.sort((a, b) => cmpAsc(a.titleKey, b.titleKey));
+        return keyed.map((e) => e.item);
+      }
     }
   }
 
   static sortTracksByAlbum(tracks: readonly TrackModel[], prefixesRaw = ''): TrackModel[] {
-    return [...tracks].sort((a, b) => {
-      const albumCmp = SortHelper.compareStrings(a.albumTitle, b.albumTitle, prefixesRaw);
-      if (albumCmp !== 0) return albumCmp;
-      if (a.discNumber !== b.discNumber) return a.discNumber - b.discNumber;
-      if (a.trackNumber !== b.trackNumber) return a.trackNumber - b.trackNumber;
-      return SortHelper.compareStrings(a.title, b.title);
-    });
+    const keyed = tracks.map((item) => ({
+      item,
+      albumKey: SortHelper.normalizeForSort(item.albumTitle, prefixesRaw),
+      titleKey: SortHelper.normalizeForSort(item.title, ''),
+    }));
+    keyed.sort(
+      (a, b) =>
+        cmpAsc(a.albumKey, b.albumKey) ||
+        a.item.discNumber - b.item.discNumber ||
+        a.item.trackNumber - b.item.trackNumber ||
+        cmpAsc(a.titleKey, b.titleKey)
+    );
+    return keyed.map((e) => e.item);
   }
 
   static sortTracks(tracks: readonly TrackModel[], order: string, prefixesRaw = ''): TrackModel[] {
     switch (order) {
-      case 'byTrackTitleAscending':
-        return [...tracks].sort((a, b) => SortHelper.compareStrings(a.title, b.title, prefixesRaw, false));
-      case 'byTrackTitleDescending':
-        return [...tracks].sort((a, b) => SortHelper.compareStrings(a.title, b.title, prefixesRaw, true));
-      case 'byRating':
-        return [...tracks].sort((a, b) => b.rating - a.rating || SortHelper.compareStrings(a.title, b.title, prefixesRaw));
+      case 'byTrackTitleAscending': {
+        const keyed = tracks.map((item) => ({
+          item,
+          key: SortHelper.normalizeForSort(item.title, prefixesRaw),
+        }));
+        keyed.sort((a, b) => cmpAsc(a.key, b.key));
+        return keyed.map((e) => e.item);
+      }
+      case 'byTrackTitleDescending': {
+        const keyed = tracks.map((item) => ({
+          item,
+          key: SortHelper.normalizeForSort(item.title, prefixesRaw),
+        }));
+        keyed.sort((a, b) => -cmpAsc(a.key, b.key));
+        return keyed.map((e) => e.item);
+      }
+      case 'byRating': {
+        const keyed = tracks.map((item) => ({
+          item,
+          key: SortHelper.normalizeForSort(item.title, prefixesRaw),
+        }));
+        keyed.sort((a, b) => b.item.rating - a.item.rating || cmpAsc(a.key, b.key));
+        return keyed.map((e) => e.item);
+      }
       case 'none':
         return [...tracks];
       case 'byAlbum':

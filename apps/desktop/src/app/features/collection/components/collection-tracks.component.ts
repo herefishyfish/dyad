@@ -267,6 +267,8 @@ export class CollectionTracksComponent {
     return ordered;
   });
 
+  private readonly sortPrefixes = computed<string>(() => this.settings.settings().sortPrefixes);
+
   readonly orderedTracks = computed<TrackModel[]>(() => {
     const base = this.data.getTracks({
       searchText: this.searchService.searchText(),
@@ -274,11 +276,46 @@ export class CollectionTracksComponent {
     });
     const col = this.sortColumn();
     const asc = this.sortAscending();
-    const prefixes = this.settings.settings().sortPrefixes;
+    const prefixes = this.sortPrefixes();
+    const dir = asc ? 1 : -1;
+
+    // Schwartzian transform: compute normalized string sort keys once per track (O(N) instead of O(N log N))
+    if (
+      col === 'title' ||
+      col === 'artists' ||
+      col === 'album' ||
+      col === 'genres'
+    ) {
+      const keyed = base.map((track) => {
+        let primary = '';
+        if (col === 'title') {
+          primary = SortHelper.normalizeForSort(track.title, prefixes);
+        } else if (col === 'artists') {
+          primary = SortHelper.normalizeForSort(track.artists.join(', '), prefixes);
+        } else if (col === 'album') {
+          primary = SortHelper.normalizeForSort(track.albumTitle, prefixes);
+        } else {
+          primary = SortHelper.normalizeForSort(track.genres.join(', '), prefixes);
+        }
+        return { track, primary };
+      });
+      keyed.sort((a, b) => {
+        const cmp = a.primary < b.primary ? -1 : a.primary > b.primary ? 1 : 0;
+        if (cmp !== 0) return cmp * dir;
+        if (col === 'album') {
+          const discTrack =
+            a.track.discNumber - b.track.discNumber ||
+            a.track.trackNumber - b.track.trackNumber;
+          if (discTrack !== 0) return discTrack * dir;
+        }
+        return (a.track.id - b.track.id) * dir;
+      });
+      return keyed.map((k) => k.track);
+    }
 
     return [...base].sort((a, b) => {
       const cmp = this.compareTracksByColumn(a, b, col, prefixes);
-      return asc ? cmp : -cmp;
+      return cmp * dir;
     });
   });
 

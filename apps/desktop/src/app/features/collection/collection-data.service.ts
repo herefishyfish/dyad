@@ -70,6 +70,12 @@ export class CollectionDataService implements OnDestroy {
   private readonly revisionSignal = signal<number>(0);
   private readonly albumArtworkPathCache = new Map<string, string>();
   private readonly artistArtworkPathCache = new Map<string, string>();
+  private artistArtMapCache: Map<string, string> | null = null;
+  private readonly artistsMemo = new Map<string, Artist[]>();
+  private readonly genresMemo = new Map<string, Genre[]>();
+  private readonly albumsMemo = new Map<string, Album[]>();
+  private readonly tracksMemo = new Map<string, TrackModel[]>();
+  private static readonly MAX_MEMO_ENTRIES = 32;
 
   readonly revision = this.revisionSignal.asReadonly();
 
@@ -136,7 +142,34 @@ export class CollectionDataService implements OnDestroy {
   refresh(): void {
     this.albumArtworkPathCache.clear();
     this.artistArtworkPathCache.clear();
+    this.artistArtMapCache = null;
+    this.artistsMemo.clear();
+    this.genresMemo.clear();
+    this.albumsMemo.clear();
+    this.tracksMemo.clear();
     this.revisionSignal.update((r) => r + 1);
+  }
+
+  private setBoundedMemo<T>(cache: Map<string, T>, key: string, value: T): T {
+    if (cache.size >= CollectionDataService.MAX_MEMO_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) {
+        cache.delete(oldest);
+      }
+    }
+    cache.set(key, value);
+    return value;
+  }
+
+  private getArtistArtworkMap(): Map<string, string> {
+    if (!this.artistArtMapCache) {
+      const map = new Map<string, string>();
+      for (const art of this.artistArtworkRepository.getAll()) {
+        map.set(art.artist.toLowerCase(), art.artworkId);
+      }
+      this.artistArtMapCache = map;
+    }
+    return this.artistArtMapCache;
   }
 
   getActiveAlbumKey(track: Pick<TrackModel, 'albumKey' | 'albumKey2' | 'albumKey3'>): string {
@@ -265,14 +298,16 @@ export class CollectionDataService implements OnDestroy {
   }
 
   getArtists(type: ArtistType, order: ArtistOrder, searchText: string): Artist[] {
+    const rev = this.revisionSignal();
+    const memoKey = `${rev}|${type}|${order}|${searchText}`;
+    const cached = this.artistsMemo.get(memoKey);
+    if (cached) return cached;
+
     const allTracks = this.tracks();
     const pinnedSet = new Set(
       ArtistSplitter.parsePinnedArtists(this.settings.get('pinnedArtists')).map((p) => p.toLowerCase()),
     );
-    const artByArtist = new Map<string, string>();
-    for (const art of this.artistArtworkRepository.getAll()) {
-      artByArtist.set(art.artist.toLowerCase(), art.artworkId);
-    }
+    const artByArtist = this.getArtistArtworkMap();
 
     const counts = new Map<string, { displayName: string; count: number }>();
     const addArtist = (name: string) => {
@@ -321,10 +356,19 @@ export class CollectionDataService implements OnDestroy {
     }
 
     const descending = order === 'byArtistDescending';
-    return SortHelper.sortArtists(artists, this.settings.get('sortPrefixes'), descending);
+    return this.setBoundedMemo(
+      this.artistsMemo,
+      memoKey,
+      SortHelper.sortArtists(artists, this.settings.get('sortPrefixes'), descending),
+    );
   }
 
   getGenres(order: GenreOrder, searchText: string): Genre[] {
+    const rev = this.revisionSignal();
+    const memoKey = `${rev}|${order}|${searchText}`;
+    const cached = this.genresMemo.get(memoKey);
+    if (cached) return cached;
+
     const allTracks = this.tracks();
     const unknownGenre = this.translator.get('unknown-genre');
     const counts = new Map<string, { displayName: string; count: number }>();
@@ -358,10 +402,14 @@ export class CollectionDataService implements OnDestroy {
       });
     }
 
-    return SortHelper.sortGenres(
-      genres,
-      this.settings.get('sortPrefixes'),
-      order === 'byGenreDescending',
+    return this.setBoundedMemo(
+      this.genresMemo,
+      memoKey,
+      SortHelper.sortGenres(
+        genres,
+        this.settings.get('sortPrefixes'),
+        order === 'byGenreDescending',
+      ),
     );
   }
 
@@ -372,6 +420,16 @@ export class CollectionDataService implements OnDestroy {
     order: AlbumOrder;
     searchText?: string;
   }): Album[] {
+    const rev = this.revisionSignal();
+    const memoKey =
+      options.order === 'random'
+        ? ''
+        : `${rev}|${options.order}|${options.artistType ?? ''}|${options.searchText ?? ''}|${(options.selectedArtists ?? []).join('\u0001')}|${(options.selectedGenres ?? []).join('\u0001')}`;
+    if (memoKey) {
+      const cached = this.albumsMemo.get(memoKey);
+      if (cached) return cached;
+    }
+
     const filteredTracks = this.filterTracksByScope(this.tracks(), {
       selectedArtists: options.selectedArtists,
       artistType: options.artistType,
@@ -419,7 +477,8 @@ export class CollectionDataService implements OnDestroy {
       list.push(album);
     }
 
-    return SortHelper.sortAlbums(list, options.order, this.settings.get('sortPrefixes'));
+    const sorted = SortHelper.sortAlbums(list, options.order, this.settings.get('sortPrefixes'));
+    return memoKey ? this.setBoundedMemo(this.albumsMemo, memoKey, sorted) : sorted;
   }
 
   getTracks(options: {
@@ -430,6 +489,11 @@ export class CollectionDataService implements OnDestroy {
     order?: TrackOrder;
     searchText?: string;
   }): TrackModel[] {
+    const rev = this.revisionSignal();
+    const memoKey = `${rev}|${options.order ?? 'none'}|${options.artistType ?? ''}|${options.searchText ?? ''}|${(options.selectedArtists ?? []).join('\u0001')}|${(options.selectedGenres ?? []).join('\u0001')}|${(options.selectedAlbumKeys ?? []).join('\u0001')}`;
+    const cached = this.tracksMemo.get(memoKey);
+    if (cached) return cached;
+
     let list = this.filterTracksByScope(this.tracks(), {
       selectedArtists: options.selectedArtists,
       artistType: options.artistType,
@@ -442,10 +506,11 @@ export class CollectionDataService implements OnDestroy {
       list = list.filter((t) => this.trackMatchesSearch(t, query));
     }
 
-    if (options.order && options.order !== 'none') {
-      return SortHelper.sortTracks(list, options.order, this.settings.get('sortPrefixes'));
-    }
-    return list;
+    const result =
+      options.order && options.order !== 'none'
+        ? SortHelper.sortTracks(list, options.order, this.settings.get('sortPrefixes'))
+        : list;
+    return this.setBoundedMemo(this.tracksMemo, memoKey, result);
   }
 
   trackMatchesSearch(track: TrackModel, query: string): boolean {

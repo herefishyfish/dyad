@@ -203,12 +203,14 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private readonly subs = new Subscription();
   private rootStyleTarget: StyleTargetLike | undefined;
+  private lastAppliedTokenSignature = '';
   private nativeAttached = false;
   private attachRetryTimer: ReturnType<typeof setInterval> | undefined;
   private boundsSaveTimer: ReturnType<typeof setTimeout> | undefined;
   private unregisterPlayerHandlers: (() => void) | undefined;
 
   readonly activeNotification = this.notifications.activeNotification;
+  private readonly fontSize = computed<number>(() => this.settings.settings().fontSize);
   readonly rootClassName = computed<string>(() => {
     const isLight = this.themes.isUsingLightTheme();
     const themeSlug = (this.themes.selectedTheme()?.name ?? 'dyad')
@@ -233,10 +235,11 @@ export class AppComponent implements OnInit, OnDestroy {
     @Optional() @Inject(DYAD_METADATA_SERVICE) private readonly metadataService?: IMetadataService,
     @Optional() @Inject(DYAD_LOGGER) private readonly logger?: ILogger,
   ) {
-    // Live-apply all 50 Dyad theme tokens + --fontsize whenever theme/mode/accent/fontSize changes
+    // Live-apply theme tokens + --fontsize ONLY when theme tokens or fontSize actually change
+    // (avoids full-tree WinUI 3 / MasonKit CSS restyle storms on unrelated settings writes like tab switches).
     effect(() => {
       const tokens = this.themes.tokens();
-      const fontSize = this.settings.settings().fontSize;
+      const fontSize = this.fontSize();
       this.applyTokensToRoot({ ...tokens, '--fontsize': String(fontSize) });
     });
   }
@@ -267,7 +270,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
     this.rootStyleTarget = rootView;
     const tokens = this.themes.tokens();
-    this.applyTokensToRoot({ ...tokens, '--fontsize': String(this.settings.get('fontSize')) });
+    this.applyTokensToRoot({ ...tokens, '--fontsize': String(this.settings.get('fontSize')) }, true);
 
     if (this.nativeAttached || !isAttachableDesktopWindow(this.desktopWindow)) return;
     const win = this.desktopWindow;
@@ -315,10 +318,16 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
-  private applyTokensToRoot(tokens: Record<string, string>): void {
-    if (this.rootStyleTarget) {
-      applyDpThemeTokens(this.rootStyleTarget, tokens);
+  private applyTokensToRoot(tokens: Record<string, string>, force = false): void {
+    if (!this.rootStyleTarget) {
+      return;
     }
+    const sig = JSON.stringify(tokens);
+    if (!force && sig === this.lastAppliedTokenSignature) {
+      return;
+    }
+    this.lastAppliedTokenSignature = sig;
+    applyDpThemeTokens(this.rootStyleTarget, tokens);
   }
 
   private applyInitialWindowPreferences(win: AttachableDesktopWindow): void {
