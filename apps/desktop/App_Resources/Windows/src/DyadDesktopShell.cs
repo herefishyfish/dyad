@@ -56,7 +56,6 @@ namespace Dyad.Native
         private const uint WM_APP_TRAY = 0x8001;
         private const uint WM_GETMINMAXINFO = 0x0024;
         private const uint WM_MOVING = 0x0216;
-        private const uint WM_NCLBUTTONDOWN = 0x00A1;
         private const uint WM_COMMAND = 0x0111;
         private const uint WM_LBUTTONUP = 0x0202;
         private const uint WM_LBUTTONDBLCLK = 0x0203;
@@ -64,7 +63,6 @@ namespace Dyad.Native
         private const uint WM_CONTEXTMENU = 0x007B;
         private const uint WM_SIZE = 0x0005;
         private const int SIZE_MINIMIZED = 1;
-        private const int HTCAPTION = 2;
 
         private const int TrayIconId = 100;
         private const int TrayMenuShowId = 2001;
@@ -96,8 +94,13 @@ namespace Dyad.Native
         private readonly object _sync = new object();
         private readonly List<string> _initialFiles = new List<string>();
         private readonly UISettings _uiSettings = new UISettings();
+        private readonly WindowChromeRegionHost _chromeRegions = new WindowChromeRegionHost();
+        private readonly WindowShutdownCoordinator _shutdown = new WindowShutdownCoordinator();
 
         private FrameworkElement _rootElement;
+        private Window _visibleWindow;
+        private XamlRoot _xamlRoot;
+        private Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
         private UIElement _keyRoot;
         private Microsoft.UI.WindowId _windowId;
         private AppWindow _appWindow;
@@ -109,10 +112,11 @@ namespace Dyad.Native
         private int _minWidthDip = FullMinWidthDip;
         private int _minHeightDip = FullMinHeightDip;
         private bool _isCoverMode;
+        private bool _useSystemTitleBar;
         private bool _lockPosition;
         private bool _closeToTray;
         private bool _minimizeToTray;
-        private bool _confirmedClose;
+        private double _lastAppliedScale;
         private RECT _lockedWindowRect;
         private bool _hasLockedRect;
 
@@ -168,7 +172,7 @@ namespace Dyad.Native
         /// Attaches to the visible WinUI 3 window hosting the given NativeScript root FrameworkElement
         /// (`Application.getRootView().nativeViewProtected`).
         /// </summary>
-        public bool Attach(object rootFrameworkElement)
+        public bool Attach(object rootFrameworkElement, object hostWindow = null)
         {
             if (rootFrameworkElement is not FrameworkElement fe)
             {
@@ -193,14 +197,23 @@ namespace Dyad.Native
             }
 
             DetachEvents();
+            _chromeRegions.ResetPointerState();
 
             _rootElement = fe;
+            _visibleWindow = hostWindow as Window;
+            _xamlRoot = fe.XamlRoot;
+            _dispatcherQueue = fe.DispatcherQueue ?? Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             _windowId = windowId;
             _appWindow = appWindow;
             _hwnd = hwnd;
+            _lastAppliedScale = GetRasterizationScale();
 
             _appWindow.Changed += OnAppWindowChanged;
             _appWindow.Closing += OnAppWindowClosing;
+            if (_xamlRoot != null)
+            {
+                _xamlRoot.Changed += OnXamlRootChanged;
+            }
 
             InstallSubclass();
             HookKeyboardAndDrop(fe);
@@ -215,17 +228,6 @@ namespace Dyad.Native
 
         public double GetRasterizationScale()
         {
-            try
-            {
-                if (_rootElement?.XamlRoot != null && _rootElement.XamlRoot.RasterizationScale > 0)
-                {
-                    return _rootElement.XamlRoot.RasterizationScale;
-                }
-            }
-            catch
-            {
-            }
-
             if (_hwnd != IntPtr.Zero)
             {
                 uint dpi = GetDpiForWindow(_hwnd);
@@ -233,6 +235,17 @@ namespace Dyad.Native
                 {
                     return dpi / 96.0;
                 }
+            }
+
+            try
+            {
+                if (_xamlRoot != null && _xamlRoot.RasterizationScale > 0)
+                {
+                    return _xamlRoot.RasterizationScale;
+                }
+            }
+            catch
+            {
             }
 
             return 1.0;
@@ -244,75 +257,88 @@ namespace Dyad.Native
 
         public void SetTitleBarMode(bool useSystemTitleBar)
         {
+            _useSystemTitleBar = useSystemTitleBar;
             if (_appWindow == null || !AppWindowTitleBar.IsCustomizationSupported())
             {
                 return;
             }
 
-            var tb = _appWindow.TitleBar;
-            if (useSystemTitleBar)
+            RunOnUiThread(() =>
             {
-                tb.ExtendsContentIntoTitleBar = false;
-                tb.PreferredHeightOption = TitleBarHeightOption.Standard;
-                tb.ResetToDefault();
-            }
-            else
-            {
-                tb.ExtendsContentIntoTitleBar = true;
-                tb.PreferredHeightOption = TitleBarHeightOption.Collapsed;
-                tb.ButtonBackgroundColor = Colors.Transparent;
-                tb.ButtonInactiveBackgroundColor = Colors.Transparent;
-                tb.ButtonHoverBackgroundColor = Color.FromArgb(32, 255, 255, 255);
-                tb.ButtonPressedBackgroundColor = Color.FromArgb(56, 255, 255, 255);
-            }
+                if (_appWindow == null)
+                {
+                    return;
+                }
+
+                var tb = _appWindow.TitleBar;
+                if (useSystemTitleBar)
+                {
+                    tb.ExtendsContentIntoTitleBar = false;
+                    tb.PreferredHeightOption = TitleBarHeightOption.Standard;
+                    tb.ResetToDefault();
+                    ClearNonClientRegions();
+                }
+                else
+                {
+                    tb.ExtendsContentIntoTitleBar = true;
+                    tb.PreferredHeightOption = TitleBarHeightOption.Collapsed;
+                    tb.ButtonBackgroundColor = Colors.Transparent;
+                    tb.ButtonInactiveBackgroundColor = Colors.Transparent;
+                    tb.ButtonHoverBackgroundColor = Color.FromArgb(32, 255, 255, 255);
+                    tb.ButtonPressedBackgroundColor = Color.FromArgb(56, 255, 255, 255);
+                    ApplyNonClientRegions();
+                }
+            });
         }
 
-        /// <summary>
-        /// Updates titlebar drag rectangles and optional interactive passthrough rectangles (in DIPs).
-        /// JSON format: [{"x":0,"y":0,"width":800,"height":32}, ...]
-        /// </summary>
-        public void SetDragRectanglesJson(string dragRectsJson, string passthroughRectsJson = null)
+        public void SetDragRectanglesJson(string dragRectsJson, string passthroughRectsJson = null, string maximizeRectsJson = null)
         {
-            if (_appWindow == null)
+            _chromeRegions.SetRegionsJson(dragRectsJson, passthroughRectsJson, maximizeRectsJson);
+
+            if (_appWindow == null || _shutdown.IsClosing)
+            {
+                return;
+            }
+
+            RunOnUiThread(ApplyNonClientRegions);
+        }
+
+        public void BeginDragMove()
+        {
+            // No-op on Windows: native WinUI 3 SetDragRectangles / InputNonClientPointerSource handles
+            // dragging directly so PostMessage(WM_NCLBUTTONDOWN, HTCAPTION) can never strand the move loop.
+        }
+
+        private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+        {
+            if (_shutdown.IsClosing)
             {
                 return;
             }
 
             double scale = GetRasterizationScale();
-
-            if (!string.IsNullOrWhiteSpace(dragRectsJson) && AppWindowTitleBar.IsCustomizationSupported())
+            if (Math.Abs(scale - _lastAppliedScale) > 0.001)
             {
-                RectInt32[] dragRects = ParseScaledRects(dragRectsJson, scale);
-                _appWindow.TitleBar.SetDragRectangles(dragRects);
-            }
-
-            if (!string.IsNullOrWhiteSpace(passthroughRectsJson))
-            {
-                try
-                {
-                    var nonClient = InputNonClientPointerSource.GetForWindowId(_windowId);
-                    RectInt32[] passRects = ParseScaledRects(passthroughRectsJson, scale);
-                    nonClient.SetRegionRects(NonClientRegionKind.Passthrough, passRects);
-                }
-                catch (Exception ex)
-                {
-                    DyadLogger.Warn($"SetRegionRects failed: {ex.Message}", nameof(DyadDesktopShell));
-                }
+                _lastAppliedScale = scale;
+                ApplyNonClientRegions();
             }
         }
 
-        /// <summary>
-        /// Starts a native OS window drag move (useful for Cover Player drag-anywhere).
-        /// </summary>
-        public void BeginDragMove()
+        private void ClearNonClientRegions()
         {
-            if (_hwnd == IntPtr.Zero || (_isCoverMode && _lockPosition))
+            _chromeRegions.Clear(_windowId);
+        }
+
+        private void ApplyNonClientRegions()
+        {
+            if (_appWindow == null || _shutdown.IsClosing)
             {
                 return;
             }
 
-            ReleaseCapture();
-            PostMessage(_hwnd, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+            double scale = GetRasterizationScale();
+            _lastAppliedScale = scale;
+            _chromeRegions.Apply(_appWindow, _windowId, scale, _useSystemTitleBar, _isCoverMode, _lockPosition);
         }
 
         public void Minimize()
@@ -395,7 +421,7 @@ namespace Dyad.Native
                 return;
             }
 
-            if (_closeToTray && _trayVisible && !_confirmedClose)
+            if (_closeToTray && _trayVisible && !_shutdown.IsClosing)
             {
                 Hide();
                 return;
@@ -406,26 +432,53 @@ namespace Dyad.Native
 
         public void ConfirmClose()
         {
-            _confirmedClose = true;
+            _shutdown.ConfirmClose(
+                _dispatcherQueue,
+                _visibleWindow,
+                _hwnd,
+                _windowId,
+                DetachAndClearWindowOnClose);
+        }
+
+        private void DetachAndClearWindowOnClose()
+        {
+            DetachEvents();
             CleanupNativeResources();
+            _appWindow = null;
+            _visibleWindow = null;
+            _hwnd = IntPtr.Zero;
+        }
 
-            try
+        private void RunOnUiThread(Action action)
+        {
+            if (_shutdown.IsClosing)
             {
-                if (_hwnd != IntPtr.Zero)
+                return;
+            }
+
+            var dq = _dispatcherQueue;
+            if (dq == null)
+            {
+                if (Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread() != null)
                 {
-                    DestroyWindow(_hwnd);
+                    action();
                 }
-            }
-            catch
-            {
+                else
+                {
+                    DyadLogger.Warn("RunOnUiThread skipped: UI DispatcherQueue is unavailable off-thread.", nameof(DyadDesktopShell));
+                }
+                return;
             }
 
-            try
+            if (dq.HasThreadAccess)
             {
-                Application.Current?.Exit();
+                action();
+                return;
             }
-            catch
+
+            if (!dq.TryEnqueue(() => action()))
             {
+                DyadLogger.Warn("RunOnUiThread skipped: DispatcherQueue.TryEnqueue returned false.", nameof(DyadDesktopShell));
             }
         }
 
@@ -448,6 +501,7 @@ namespace Dyad.Native
             {
                 _hasLockedRect = false;
             }
+            RunOnUiThread(ApplyNonClientRegions);
         }
 
         public void SetCloseToTray(bool closeToTray) => _closeToTray = closeToTray;
@@ -524,6 +578,8 @@ namespace Dyad.Native
                 int y = bounds?.Y ?? int.MinValue;
                 ApplyClampedBounds(x, y, width, height, maximized: bounds?.IsMaximized ?? false);
             }
+
+            ApplyNonClientRegions();
         }
 
         public string GetWindowBoundsJson()
@@ -536,6 +592,8 @@ namespace Dyad.Native
                     y = 0,
                     width = FullDefaultWidthDip,
                     height = FullDefaultHeightDip,
+                    clientWidth = FullDefaultWidthDip,
+                    clientHeight = FullDefaultHeightDip,
                     isMaximized = false,
                     scale = 1.0
                 });
@@ -544,13 +602,20 @@ namespace Dyad.Native
             double scale = GetRasterizationScale();
             var pos = _appWindow.Position;
             var size = _appWindow.Size;
+            var clientSize = _appWindow.ClientSize;
+            int outerWidthDip = (int)Math.Round(size.Width / scale);
+            int outerHeightDip = (int)Math.Round(size.Height / scale);
+            int clientWidthDip = clientSize.Width > 0 ? (int)Math.Round(clientSize.Width / scale) : outerWidthDip;
+            int clientHeightDip = clientSize.Height > 0 ? (int)Math.Round(clientSize.Height / scale) : outerHeightDip;
 
             return JsonSerializer.Serialize(new
             {
                 x = (int)Math.Round(pos.X / scale),
                 y = (int)Math.Round(pos.Y / scale),
-                width = (int)Math.Round(size.Width / scale),
-                height = (int)Math.Round(size.Height / scale),
+                width = outerWidthDip,
+                height = outerHeightDip,
+                clientWidth = clientWidthDip,
+                clientHeight = clientHeightDip,
                 isMaximized = IsMaximized(),
                 scale
             });
@@ -1311,6 +1376,16 @@ namespace Dyad.Native
                 return;
             }
 
+            if (_shutdown.IsClosing || _appWindow == null)
+            {
+                return;
+            }
+
+            if (args.DidPresenterChange || args.DidSizeChange)
+            {
+                ApplyNonClientRegions();
+            }
+
             if (_lockPosition && _isCoverMode && _hwnd != IntPtr.Zero)
             {
                 _hasLockedRect = GetWindowRect(_hwnd, out _lockedWindowRect);
@@ -1319,35 +1394,37 @@ namespace Dyad.Native
             _boundsDebounceTimer?.Dispose();
             _boundsDebounceTimer = new Timer(_ =>
             {
-                string json = GetWindowBoundsJson();
-                DispatchNonBlocking(() => BoundsChanged?.Invoke(this, json));
+                if (_shutdown.IsClosing || _appWindow == null)
+                {
+                    return;
+                }
+
+                RunOnUiThread(() =>
+                {
+                    if (_shutdown.IsClosing || _appWindow == null)
+                    {
+                        return;
+                    }
+
+                    string json = GetWindowBoundsJson();
+                    DispatchNonBlocking(() => BoundsChanged?.Invoke(this, json));
+                });
             }, null, 300, Timeout.Infinite);
         }
 
         private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
         {
-            if (_confirmedClose)
-            {
-                CleanupNativeResources();
-                return;
-            }
-
-            if (_closeToTray && _trayVisible)
-            {
-                args.Cancel = true;
-                Hide();
-                return;
-            }
-
-            if (BeforeClose != null)
-            {
-                args.Cancel = true;
-                DispatchNonBlocking(() => BeforeClose?.Invoke(this, EventArgs.Empty));
-            }
-            else
-            {
-                CleanupNativeResources();
-            }
+            _shutdown.HandleAppWindowClosing(
+                args,
+                _closeToTray,
+                _trayVisible,
+                Hide,
+                hasBeforeCloseSubscribers: BeforeClose != null,
+                dispatchBeforeClose: () => DispatchNonBlocking(() => BeforeClose?.Invoke(this, EventArgs.Empty)),
+                _visibleWindow,
+                _hwnd,
+                _windowId,
+                DetachAndClearWindowOnClose);
         }
 
         private void InstallSubclass()
@@ -1383,6 +1460,11 @@ namespace Dyad.Native
             {
                 Marshal.StructureToPtr(_lockedWindowRect, lParam, false);
                 return new IntPtr(1);
+            }
+
+            if (_chromeRegions.TryHandleMaxButtonMessage(hWnd, uMsg, wParam, ToggleMaximize, out IntPtr ncMaxResult))
+            {
+                return ncMaxResult;
             }
 
             if (uMsg == WM_SIZE && (int)wParam == SIZE_MINIMIZED && _minimizeToTray && _trayVisible)
@@ -1454,24 +1536,6 @@ namespace Dyad.Native
             });
         }
 
-        private static RectInt32[] ParseScaledRects(string json, double scale)
-        {
-            try
-            {
-                var dtos = JsonSerializer.Deserialize<RectDto[]>(json, JsonOpts) ?? Array.Empty<RectDto>();
-                return dtos.Select(r => new RectInt32(
-                    (int)Math.Round(r.X * scale),
-                    (int)Math.Round(r.Y * scale),
-                    Math.Max(0, (int)Math.Round(r.Width * scale)),
-                    Math.Max(0, (int)Math.Round(r.Height * scale))
-                )).ToArray();
-            }
-            catch
-            {
-                return Array.Empty<RectInt32>();
-            }
-        }
-
         private static IntPtr? LoadAssetIcon(string fileName)
         {
             string[] candidates =
@@ -1516,6 +1580,12 @@ namespace Dyad.Native
             {
                 _appWindow.Changed -= OnAppWindowChanged;
                 _appWindow.Closing -= OnAppWindowClosing;
+            }
+
+            if (_xamlRoot != null)
+            {
+                _xamlRoot.Changed -= OnXamlRootChanged;
+                _xamlRoot = null;
             }
 
             if (_keyRoot != null)
@@ -1570,14 +1640,6 @@ namespace Dyad.Native
         {
             PropertyNameCaseInsensitive = true
         };
-
-        private sealed class RectDto
-        {
-            public double X { get; set; }
-            public double Y { get; set; }
-            public double Width { get; set; }
-            public double Height { get; set; }
-        }
 
         private sealed class WindowBoundsDto
         {
@@ -1711,10 +1773,6 @@ namespace Dyad.Native
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ReleaseCapture();
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll")]
@@ -1724,10 +1782,6 @@ namespace Dyad.Native
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DestroyWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]

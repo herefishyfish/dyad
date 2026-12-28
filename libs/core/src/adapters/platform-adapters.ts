@@ -197,6 +197,7 @@ export interface DragRect {
 
 export interface IDesktopWindow {
   readonly isDesktop: boolean;
+  readonly usesNativeDragRegions?: boolean;
   readonly isMaximized$: Observable<boolean>;
   readonly isFullScreen$: Observable<boolean>;
   readonly boundsChanged$: Observable<WindowBounds>;
@@ -212,9 +213,10 @@ export interface IDesktopWindow {
   setPlayerMode(mode: 'full' | 'cover', bounds: WindowBounds, alwaysOnTop: boolean): void;
   setAlwaysOnTop(alwaysOnTop: boolean): void;
   setUseSystemTitleBar(useSystem: boolean): void;
-  setDragRegions(rects: DragRect[]): void;
+  setDragRegions(rects: DragRect[], passthroughRects?: DragRect[], maximizeRects?: DragRect[]): void;
   beginDragMove(): void;
   getWindowSize(): { width: number; height: number };
+  getClientSize?(): { width: number; height: number };
 }
 
 // 6. ISystemIntegration
