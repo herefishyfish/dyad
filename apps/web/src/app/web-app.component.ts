@@ -1,17 +1,20 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Inject,
   NO_ERRORS_SCHEMA,
   OnDestroy,
   OnInit,
   Optional,
+  ViewChild,
   computed,
   effect,
   inject,
+  signal,
 } from '@angular/core';
-import { Router, RouterOutlet } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { Subscription, filter } from 'rxjs';
 import {
   CollectionIndexer,
   DYAD_FILE_SYSTEM,
@@ -36,10 +39,23 @@ import {
   DpModalService,
   DpNotificationBarComponent,
   DpNotificationSeverity,
+  DyadMotionHandle,
+  animateDyadEntrance,
+  buildDyadDimensionCssTokens,
+  buildDyadMotionCssTokens,
 } from '@dyad/ui';
 import { CollectionActionsService } from '@dyad/desktop-features/collection';
 import { DyadDialogService } from '@dyad/desktop-features/dialogs';
 import { PlaybackQueueDrawerComponent, PlayerActionsService } from '@dyad/desktop-features/player';
+
+function toThemeClassSlug(name: string): string {
+  return `dp-theme-${(name || 'dyad').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+}
+
+function toRouteClass(url: string): string {
+  const segment = (url || '').split('?')[0].split('#')[0].replace(/^\/+/, '').split('/')[0] || 'loading';
+  return `dp-route-${segment.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`;
+}
 
 @Component({
   selector: 'dp-web-app',
@@ -55,7 +71,7 @@ import { PlaybackQueueDrawerComponent, PlayerActionsService } from '@dyad/deskto
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
-      class="dp-app-root dp-app-shell"
+      [class]="shellClasses()"
       [class.dp-mode-light]="appearance.isUsingLightTheme()"
       [class.dp-mode-dark]="!appearance.isUsingLightTheme()"
     >
@@ -73,8 +89,8 @@ import { PlaybackQueueDrawerComponent, PlayerActionsService } from '@dyad/deskto
         />
       }
 
-      <div class="dp-route-viewport">
-        <router-outlet></router-outlet>
+      <div #routeViewport class="dp-route-viewport">
+        <router-outlet (activate)="onRouteActivated()"></router-outlet>
       </div>
 
       <dp-playback-queue-drawer />
@@ -84,6 +100,8 @@ import { PlaybackQueueDrawerComponent, PlayerActionsService } from '@dyad/deskto
   `,
 })
 export class WebAppComponent implements OnInit, OnDestroy {
+  @ViewChild('routeViewport') routeViewportRef?: ElementRef<HTMLElement>;
+
   readonly appearance = inject(ThemeTokenService);
   readonly settings = inject(SettingsService);
   readonly notifications = inject(NotificationService);
@@ -98,7 +116,16 @@ export class WebAppComponent implements OnInit, OnDestroy {
   private readonly playerActions = inject(PlayerActionsService);
 
   private readonly subs = new Subscription();
+  private activeRouteMotion: DyadMotionHandle | null = null;
+  private hasActivatedInitialRoute = false;
+  private appliedThemeSlug = '';
+  private readonly currentRouteClass = signal<string>(toRouteClass(this.router.url));
+
   readonly activeNotification = computed(() => this.notifications.activeNotification());
+  readonly shellClasses = computed<string>(() => {
+    const themeSlug = toThemeClassSlug(this.appearance.selectedTheme().name);
+    return `dp-app-root dp-app-shell dp-web-shell ${themeSlug} ${this.currentRouteClass()}`;
+  });
 
   constructor(
     @Optional() @Inject(DYAD_SYSTEM_INTEGRATION) private readonly system?: ISystemIntegration,
@@ -109,17 +136,40 @@ export class WebAppComponent implements OnInit, OnDestroy {
       const tokens = this.appearance.tokens();
       const isLight = this.appearance.isUsingLightTheme();
       const fontSize = this.settings.settings().fontSize;
-      this.applyTokensToDocument(tokens, isLight, fontSize);
+      const themeName = this.appearance.selectedTheme().name;
+      this.applyTokensToDocument(tokens, isLight, fontSize, themeName);
     });
   }
 
   ngOnInit(): void {
     this.registerFeatureHandlers();
     this.wireBrowserSystemEvents();
+    this.subs.add(
+      this.router.events
+        .pipe(filter((ev): ev is NavigationEnd => ev instanceof NavigationEnd))
+        .subscribe((ev) => {
+          this.currentRouteClass.set(toRouteClass(ev.urlAfterRedirects));
+        }),
+    );
   }
 
   ngOnDestroy(): void {
+    this.activeRouteMotion?.cancel();
+    this.activeRouteMotion = null;
     this.subs.unsubscribe();
+  }
+
+  onRouteActivated(): void {
+    this.currentRouteClass.set(toRouteClass(this.router.url));
+    const host = this.routeViewportRef?.nativeElement;
+    if (!host) {
+      this.hasActivatedInitialRoute = true;
+      return;
+    }
+    const preset = this.hasActivatedInitialRoute ? 'screen' : 'crossfade';
+    this.hasActivatedInitialRoute = true;
+    this.activeRouteMotion?.cancel();
+    this.activeRouteMotion = animateDyadEntrance(host, preset);
   }
 
   toSeverity(severity: string): DpNotificationSeverity {
@@ -135,16 +185,45 @@ export class WebAppComponent implements OnInit, OnDestroy {
     }
   }
 
-  private applyTokensToDocument(tokens: Record<string, string>, isLight: boolean, fontSize: number): void {
+  private applyTokensToDocument(
+    tokens: Record<string, string>,
+    isLight: boolean,
+    fontSize: number,
+    themeName: string,
+  ): void {
     if (typeof document === 'undefined' || !document.body) return;
     const body = document.body;
+    const root = document.documentElement;
+    const nextSlug = toThemeClassSlug(themeName);
+
     body.classList.add('ns-root');
     body.classList.toggle('dp-mode-light', isLight);
     body.classList.toggle('dp-mode-dark', !isLight);
-    for (const [key, value] of Object.entries(tokens)) {
+    if (this.appliedThemeSlug && this.appliedThemeSlug !== nextSlug) {
+      body.classList.remove(this.appliedThemeSlug);
+    }
+    body.classList.add(nextSlug);
+    this.appliedThemeSlug = nextSlug;
+
+    if (root?.style) {
+      root.style.colorScheme = isLight ? 'light' : 'dark';
+    }
+
+    const mergedTokens: Record<string, string> = {
+      ...buildDyadDimensionCssTokens('px'),
+      ...buildDyadMotionCssTokens(),
+      ...tokens,
+    };
+    for (const [key, value] of Object.entries(mergedTokens)) {
       body.style.setProperty(key, value);
     }
     body.style.setProperty('--fontsize', `${fontSize}px`);
+
+    const themeColorMeta = document.querySelector?.('meta[name="theme-color"]');
+    const surfaceBg = tokens['--theme-header-background'] || tokens['--theme-main-background'];
+    if (themeColorMeta && surfaceBg) {
+      themeColorMeta.setAttribute('content', surfaceBg);
+    }
   }
 
   private registerFeatureHandlers(): void {

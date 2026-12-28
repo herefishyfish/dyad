@@ -91,7 +91,9 @@ function postcssNsToWeb() {
         const hasStyle = decl.parent.some(
           (node) => node.type === 'decl' && (node.prop === styleProp || node.prop === 'border-style')
         );
-        if (!hasStyle && parseFloat(decl.value) > 0) {
+        const hasPositiveBorder =
+          parseFloat(decl.value) > 0 || decl.value.includes('--dp-border-width');
+        if (!hasStyle && hasPositiveBorder) {
           decl.cloneAfter({ prop: styleProp, value: 'solid' });
         }
       }

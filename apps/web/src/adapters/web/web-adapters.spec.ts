@@ -12,11 +12,84 @@ import {
 } from './index';
 
 describe('apps/web platform adapters & DOM bridge', () => {
-  it('supports NativeScript (tap) and (layoutChanged) events via WebTapEventPlugin', () => {
+  it('supports NativeScript (tap) and (layoutChanged) events via WebTapEventPlugin including keyboard accessibility', () => {
     const plugin = new WebTapEventPlugin({} as Document);
     expect(plugin.supports('tap')).toBe(true);
     expect(plugin.supports('layoutChanged')).toBe(true);
     expect(plugin.supports('click')).toBe(false);
+
+    // Interactive div receives tabindex="0", role="button", and Enter/Space activation
+    const listeners = new Map<string, Function>();
+    const attrs = new Map<string, string>();
+    const buttonEl = {
+      tagName: 'DIV',
+      classList: { contains: (cls: string) => cls === 'dp-btn' },
+      hasAttribute: (name: string) => attrs.has(name),
+      getAttribute: (name: string) => attrs.get(name) ?? null,
+      setAttribute: (name: string, val: string) => attrs.set(name, val),
+      addEventListener: (ev: string, fn: Function) => listeners.set(ev, fn),
+      removeEventListener: (ev: string) => listeners.delete(ev),
+    } as unknown as HTMLElement;
+
+    let count = 0;
+    const teardown = plugin.addEventListener(buttonEl, 'tap', () => {
+      count += 1;
+    });
+    expect(attrs.get('tabindex')).toBe('0');
+    expect(attrs.get('role')).toBe('button');
+
+    let prevented = false;
+    let stopped = false;
+    listeners.get('keydown')?.({
+      key: 'Enter',
+      code: 'Enter',
+      preventDefault: () => { prevented = true; },
+      stopPropagation: () => { stopped = true; },
+    });
+    expect(count).toBe(1);
+    expect(prevented).toBe(true);
+    expect(stopped).toBe(true);
+
+    listeners.get('keydown')?.({
+      key: ' ',
+      code: 'Space',
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+    expect(count).toBe(2);
+    teardown();
+    expect(listeners.size).toBe(0);
+
+    // Overlay backdrops are excluded from tab order
+    const backdropAttrs = new Map<string, string>();
+    const backdropEl = {
+      tagName: 'DIV',
+      classList: { contains: (cls: string) => cls === 'dp-modal-backdrop' },
+      hasAttribute: (name: string) => backdropAttrs.has(name),
+      setAttribute: (name: string, val: string) => backdropAttrs.set(name, val),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as HTMLElement;
+    plugin.addEventListener(backdropEl, 'tap', () => {});
+    expect(backdropAttrs.has('tabindex')).toBe(false);
+  });
+
+  it('hydrates persisted settings synchronously on construction in WebSettingsStoreAdapter', () => {
+    const storeMap = new Map<string, string>();
+    const prevStorage = (globalThis as any).localStorage;
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => storeMap.set(k, v),
+      removeItem: (k: string) => storeMap.delete(k),
+    };
+    try {
+      storeMap.set('dyad.settings.v1', JSON.stringify({ showWelcome: false, theme: 'Catppuccin' }));
+      const adapter = new WebSettingsStoreAdapter();
+      expect(adapter.getAll()).toEqual({ showWelcome: false, theme: 'Catppuccin' });
+      expect(adapter.get('showWelcome')).toBe(false);
+    } finally {
+      (globalThis as any).localStorage = prevStorage;
+    }
   });
 
   it('runs all 14 Dyad SQLite migrations in WebDatabaseAdapter', () => {
@@ -126,5 +199,11 @@ describe('apps/web platform adapters & DOM bridge', () => {
     expect(convertedIvy).toContain('border-bottom-style: solid');
     expect(convertedIvy).toContain('z-index: 10');
     expect(convertedIvy).not.toContain('z-index: 10px');
+
+    const { transformCssText } = await import('../../../postcss-ns-to-web.cjs');
+    const convertedBorderVar = transformCssText('.card { border-width: var(--dp-border-width); padding: 8 12; }');
+    expect(convertedBorderVar).toContain('border-width: var(--dp-border-width)');
+    expect(convertedBorderVar).toContain('border-style: solid');
+    expect(convertedBorderVar).toContain('padding: 8px 12px');
   });
 });

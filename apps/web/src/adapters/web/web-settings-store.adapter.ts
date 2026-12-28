@@ -6,7 +6,15 @@ export class WebSettingsStoreAdapter implements ISettingsStore {
   private cache: Record<string, unknown> = {};
   private initialized = false;
 
+  constructor() {
+    this.hydrateSync();
+  }
+
   async initializeAsync(): Promise<void> {
+    this.hydrateSync();
+  }
+
+  private hydrateSync(): void {
     if (this.initialized) return;
     this.initialized = true;
     if (typeof localStorage === 'undefined') return;
@@ -24,23 +32,24 @@ export class WebSettingsStoreAdapter implements ISettingsStore {
   }
 
   get<T = unknown>(key: string): T | undefined {
-    if (!this.initialized) {
-      void this.initializeAsync();
-    }
+    this.hydrateSync();
     return this.cache[key] as T | undefined;
   }
 
   set<T = unknown>(key: string, value: T): void {
+    this.hydrateSync();
     this.cache[key] = value;
     this.persist();
   }
 
   delete(key: string): void {
+    this.hydrateSync();
     delete this.cache[key];
     this.persist();
   }
 
   getAll(): Record<string, unknown> {
+    this.hydrateSync();
     return { ...this.cache };
   }
 

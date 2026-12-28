@@ -64,7 +64,7 @@ module.exports = (_env, argv) => {
             MiniCssExtractPlugin.loader,
             {
               loader: 'css-loader',
-              options: { url: false },
+              options: { url: false, importLoaders: 1 },
             },
             {
               loader: 'postcss-loader',

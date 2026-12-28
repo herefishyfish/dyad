@@ -1,8 +1,24 @@
+/* ============================================================================
+ * Dyad Web Experience Layer Stylesheet (apps/web)
+ *
+ * Builds directly on Dyad's shared feature chrome (`apps/desktop/src/app.css`,
+ * which imports `libs/ui/src/styles/dyad-tokens.css`, auto-normalized via
+ * postcss-ns-to-web) + `libs/ui/src/styles/dyad-web.css` with browser-native polish:
+ *  - Refined surfaces, subtle 1px hairlines, soft elevation shadows
+ *  - Crisp typography with tabular-nums on all timers/counters/durations
+ *  - Clean album grid cards, track rows, split panes, Now Playing & playback dock
+ *  - Accessible keyboard :focus-visible rings & cursor affordances
+ *  - GPU-composited animations (transform & opacity only, <= 300ms, fill: backwards)
+ *  - Responsive desktop, tablet, and mobile web breakpoints (scoped under .dp-web-shell)
+ *  - Full prefers-reduced-motion support
+ * ============================================================================ */
+
 /* Bundled Dyad & Icon Fonts */
 @font-face {
   font-family: 'Open Sans';
   font-weight: 300;
   font-style: normal;
+  font-display: swap;
   src: url('/fonts/OpenSans-Light.ttf') format('truetype');
 }
 
@@ -10,13 +26,23 @@
   font-family: 'Open Sans';
   font-weight: 400;
   font-style: normal;
+  font-display: swap;
   src: url('/fonts/OpenSans-Regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Open Sans';
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/OpenSans-Bold.ttf') format('truetype');
 }
 
 @font-face {
   font-family: 'Open Sans';
   font-weight: 700;
   font-style: normal;
+  font-display: swap;
   src: url('/fonts/OpenSans-Bold.ttf') format('truetype');
 }
 
@@ -24,6 +50,7 @@
   font-family: 'Line Awesome Free';
   font-weight: 900;
   font-style: normal;
+  font-display: block;
   src: url('/fonts/la-solid-900.ttf') format('truetype');
 }
 
@@ -31,6 +58,7 @@
   font-family: 'Line Awesome Free';
   font-weight: 400;
   font-style: normal;
+  font-display: block;
   src: url('/fonts/la-regular-400.ttf') format('truetype');
 }
 
@@ -38,6 +66,7 @@
   font-family: 'Line Awesome Brands';
   font-weight: 400;
   font-style: normal;
+  font-display: block;
   src: url('/fonts/la-brands-400.ttf') format('truetype');
 }
 
@@ -45,6 +74,7 @@
   font-family: 'Font Awesome 6 Free';
   font-weight: 900;
   font-style: normal;
+  font-display: block;
   src: url('/fonts/fa-solid-900.ttf') format('truetype');
 }
 
@@ -52,6 +82,7 @@
   font-family: 'Font Awesome 6 Free';
   font-weight: 400;
   font-style: normal;
+  font-display: block;
   src: url('/fonts/fa-regular-400.ttf') format('truetype');
 }
 
@@ -59,13 +90,19 @@
   font-family: 'Font Awesome 6 Brands';
   font-weight: 400;
   font-style: normal;
+  font-display: block;
   src: url('/fonts/fa-brands-400.ttf') format('truetype');
 }
 
-/* Shared Dyad theme tokens & MasonKit component stylesheet (auto-normalized via postcss-ns-to-web) */
-@import '../../../libs/ui/src/styles/dyad-tokens.css';
+/* Shared Dyad feature chrome + unified theme tokens (auto-normalized via postcss-ns-to-web) */
+@import '../../desktop/src/app.css';
+/* Shared Web progressive enhancement tokens & motion vars */
+@import '../../../libs/ui/src/styles/dyad-web.css';
 
-/* Browser normalization for NativeScript / MasonKit HTML templates */
+/* ============================================================================
+ * 1. Base Browser Normalization & Shell Geometry
+ * ============================================================================ */
+
 *,
 *::before,
 *::after {
@@ -79,17 +116,23 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: 'Open Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: var(--fontsize, 13px);
-  background-color: var(--theme-main-background, #101218);
-  color: var(--theme-primary-text, #f4f6fb);
+  line-height: 1.4;
+  background-color: var(--dp-surface-0, var(--theme-main-background, #101218));
+  color: var(--dp-text-primary, var(--theme-primary-text, #f4f6fb));
   user-select: none;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 scroll {
   display: block;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--theme-rgb-base, 244, 246, 251), 0.18) transparent;
 }
 
 dp-web-app,
@@ -102,7 +145,23 @@ dp-highlights,
 dp-cover-player,
 dp-manage-collection-page,
 dp-settings-page,
-dp-information-page {
+dp-information-page,
+dp-collection-artists,
+dp-collection-genres,
+dp-collection-albums,
+dp-collection-tracks,
+dp-collection-playlists,
+dp-collection-folders,
+dp-appearance-settings,
+dp-behavior-settings,
+dp-online-settings,
+dp-shortcut-settings,
+dp-advanced-settings,
+dp-manage-music,
+dp-manage-refresh,
+dp-manage-albums,
+dp-about-page,
+dp-components-page {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -110,40 +169,783 @@ dp-information-page {
   min-height: 0;
 }
 
-.dp-app-root,
-.dp-app-shell {
+.dp-web-shell .dp-route-viewport {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  background-color: var(--theme-main-background);
-  color: var(--theme-primary-text);
-}
-
-.dp-route-viewport {
   display: flex;
   flex-direction: column;
   flex-grow: 1;
   width: 100%;
   min-height: 0;
   overflow: hidden;
+  will-change: opacity, transform;
 }
 
-.dp-btn {
-  cursor: pointer;
+/* Hide desktop Win32 window chrome (Minimize/Maximize/Close) inside web browser tabs */
+.dp-web-shell dp-window-controls {
+  display: none !important;
+}
+
+.dp-web-shell .dp-titlebar {
+  padding-right: var(--dp-space-3, 12px);
 }
 
 input {
+  font-family: inherit;
   user-select: text;
   outline: none;
   border: none;
 }
 
-/* Clean themed scrollbars in Chromium/Firefox */
+input::placeholder {
+  color: var(--dp-text-muted, var(--theme-secondary-text));
+  opacity: 0.9;
+}
+
+/* ============================================================================
+ * 2. Cursors, Tabular Numerals & Clean Truncation
+ * ============================================================================ */
+
+.dp-web-shell .dp-btn,
+.dp-web-shell .dp-list-item,
+.dp-web-shell .dp-track-row,
+.dp-web-shell .dp-album-card,
+.dp-web-shell .dp-tracks-col-header,
+.dp-web-shell .dp-love,
+.dp-web-shell .dp-toggle-row,
+.dp-web-shell .dp-wave-progress,
+.dp-web-shell .dp-slider,
+.dp-web-shell .dp-search-clear-btn,
+.dp-web-shell .dp-step-dot,
+.dp-web-shell .dp-chip-btn,
+.dp-web-shell .dp-theme-swatch-card {
+  cursor: pointer;
+}
+
+.dp-web-shell .dp-split-gutter {
+  width: 5px;
+  cursor: col-resize;
+  transition: background-color var(--dp-duration-micro) var(--dp-ease-snappy);
+}
+
+.dp-web-shell .dp-btn-disabled,
+.dp-web-shell .dp-slider-disabled,
+.dp-web-shell .dp-wave-progress-disabled,
+.dp-web-shell .dp-toggle-disabled,
+.dp-web-shell .dp-context-menu-item-disabled,
+.dp-web-shell .dp-semantic-zoom-btn-disabled {
+  cursor: not-allowed;
+}
+
+/* Tabular numerals across every timer, duration, counter, track #, and badge */
+.dp-web-shell .dp-tabular-nums,
+.dp-web-shell .dp-timer,
+.dp-web-shell .dp-mono-timer,
+.dp-web-shell .dp-track-duration,
+.dp-web-shell .dp-track-num,
+.dp-web-shell .dp-cpp-time-text,
+.dp-web-shell .dp-cpp-speed-label,
+.dp-web-shell .dp-cpp-speed-val,
+.dp-web-shell .dp-cpp-speed-preset-text,
+.dp-web-shell .dp-pq-row-dur,
+.dp-web-shell .dp-pq-row-num,
+.dp-web-shell .dp-pq-count,
+.dp-web-shell .dp-pq-duration,
+.dp-web-shell .dp-cp-q-idx,
+.dp-web-shell .dp-cp-volume-pct,
+.dp-web-shell .dp-totals-item,
+.dp-web-shell .dp-pane-count,
+.dp-web-shell .dp-list-item-sub,
+.dp-web-shell .dp-npl-synced-time,
+.dp-web-shell .dp-hl-badge-rank,
+.dp-web-shell .dp-hl-badge-plays,
+.dp-web-shell .dp-album-year,
+.dp-web-shell .dp-album-year-badge-text,
+.dp-web-shell .dp-nps-year {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Crisp single-line ellipsis truncation so long metadata never wraps or breaks bars */
+.dp-web-shell .dp-cpp-title,
+.dp-web-shell .dp-cpp-artist,
+.dp-web-shell .dp-list-item-label,
+.dp-web-shell .dp-pq-row-title,
+.dp-web-shell .dp-pq-row-artist,
+.dp-web-shell .dp-cp-q-title,
+.dp-web-shell .dp-cp-q-artist,
+.dp-web-shell .dp-cp-song-title,
+.dp-web-shell .dp-cp-song-artist,
+.dp-web-shell .dp-cp-song-album,
+.dp-web-shell .dp-hl-album-title,
+.dp-web-shell .dp-hl-album-artist,
+.dp-web-shell .dp-tracks-cell-text,
+.dp-web-shell .dp-tracks-cell-muted,
+.dp-web-shell .dp-npl-track-title,
+.dp-web-shell .dp-npl-track-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dp-web-shell .dp-tracks-col-title,
+.dp-web-shell .dp-tracks-col-flex,
+.dp-web-shell .dp-tracks-col-fixed-sm,
+.dp-web-shell .dp-tracks-col-fixed-md,
+.dp-web-shell .dp-tracks-col-date {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Cover-fit all artwork & portraits cleanly in browsers */
+.dp-web-shell .dp-cpp-cover-img,
+.dp-web-shell .dp-nps-cover-img,
+.dp-web-shell .dp-nps-overlay-img,
+.dp-web-shell .dp-cp-cover-img,
+.dp-web-shell .dp-hl-cover-img,
+.dp-web-shell .dp-npl-cover-img,
+.dp-web-shell .dp-npai-portrait-img,
+.dp-web-shell .dp-npai-similar-img,
+.dp-web-shell .dp-album-cover-img,
+.dp-web-shell .dp-artist-avatar-img {
+  object-fit: cover;
+  display: block;
+}
+
+/* ============================================================================
+ * 3. GPU-Composited Keyframes (transform & opacity ONLY, <= 300ms, fill: backwards)
+ * ============================================================================ */
+
+@keyframes dp-web-panel-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dp-web-popover-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes dp-web-backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dp-web-card-stagger {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes dp-web-indicator-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes dp-web-thumb-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes dp-web-notification-drop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ============================================================================
+ * 4. Interactive Controls, Search Box & Keyboard Focus Accessibility
+ * ============================================================================ */
+
+.dp-web-shell .dp-btn,
+.dp-web-shell .dp-titlebar-action-btn,
+.dp-web-shell .dp-titlebar-tab,
+.dp-web-shell .dp-collection-tab,
+.dp-web-shell .dp-pill-btn,
+.dp-web-shell .dp-list-item,
+.dp-web-shell .dp-track-row,
+.dp-web-shell .dp-album-card,
+.dp-web-shell .dp-tracks-col-header,
+.dp-web-shell .dp-cpp-ctrl-btn,
+.dp-web-shell .dp-cpp-play-btn,
+.dp-web-shell .dp-cpp-cover,
+.dp-web-shell .dp-cpp-speed-trigger,
+.dp-web-shell .dp-cpp-speed-preset,
+.dp-web-shell .dp-cpp-time-btn,
+.dp-web-shell .dp-np-back-btn,
+.dp-web-shell .dp-np-tab,
+.dp-web-shell .dp-np-header-btn,
+.dp-web-shell .dp-nps-cover-wrap,
+.dp-web-shell .dp-hl-card,
+.dp-web-shell .dp-hl-back-btn,
+.dp-web-shell .dp-hl-header-btn,
+.dp-web-shell .dp-cp-ctrl-btn,
+.dp-web-shell .dp-cp-play-btn,
+.dp-web-shell .dp-pq-row,
+.dp-web-shell .dp-pq-tool-btn,
+.dp-web-shell .dp-pq-mini-btn,
+.dp-web-shell .dp-love,
+.dp-web-shell .dp-search-box,
+.dp-web-shell .dp-step-dot,
+.dp-web-shell .dp-row-card,
+.dp-web-shell .dp-chip-btn,
+.dp-web-shell .dp-theme-swatch-card,
+.dp-web-shell .dp-field-input {
+  transition-property: background-color, border-color, color, opacity, transform, box-shadow;
+  transition-duration: var(--dp-duration-micro, 120ms);
+  transition-timing-function: var(--dp-ease-snappy, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.dp-web-shell .dp-btn:focus-visible,
+.dp-web-shell .dp-list-item:focus-visible,
+.dp-web-shell .dp-track-row:focus-visible,
+.dp-web-shell .dp-album-card:focus-visible,
+.dp-web-shell .dp-tracks-col-header:focus-visible,
+.dp-web-shell .dp-focus-ring:focus-visible,
+.dp-web-shell button:focus-visible,
+.dp-web-shell a:focus-visible,
+.dp-web-shell [tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--dp-ring-focus, 0 0 0 2px var(--theme-main-background), 0 0 0 4px var(--theme-accent-color));
+  position: relative;
+  z-index: 2;
+}
+
+.dp-web-shell .dp-search-box {
+  height: 30px;
+  min-width: 180px;
+  border-radius: var(--dp-radius-sm, 6px);
+  background-color: var(--dp-surface-3, var(--theme-search-box));
+  border: 1px solid var(--dp-border-subtle, transparent);
+}
+
+.dp-web-shell .dp-search-box:hover {
+  border-color: var(--dp-border-default);
+}
+
+.dp-web-shell .dp-search-box:focus-within {
+  border-color: var(--dp-border-accent, var(--theme-accent-color));
+  box-shadow: 0 0 0 3px var(--dp-accent-subtle, rgba(99, 102, 241, 0.12));
+}
+
+.dp-web-shell .dp-search-input:focus-visible {
+  box-shadow: none;
+}
+
+.dp-web-shell .dp-field-input:focus {
+  border-color: var(--dp-border-accent, var(--theme-accent-color));
+  box-shadow: 0 0 0 3px var(--dp-accent-subtle, rgba(99, 102, 241, 0.12));
+}
+
+.dp-web-shell .dp-accent-btn {
+  border-radius: var(--dp-radius-sm, 6px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.dp-web-shell .dp-accent-btn:hover {
+  background-color: var(--dp-accent-hover, var(--theme-accent-color));
+  opacity: 1;
+  box-shadow: 0 4px 12px rgba(var(--theme-rgb-accent, 99, 102, 241), 0.3);
+  transform: translate3d(0, -1px, 0);
+}
+
+.dp-web-shell .dp-accent-btn:active {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
+.dp-web-shell .dp-transparent-btn {
+  border-radius: var(--dp-radius-sm, 6px);
+  border-color: var(--dp-border-default, var(--theme-button-border));
+}
+
+.dp-web-shell .dp-transparent-btn:hover {
+  border-color: var(--dp-border-strong);
+  background-color: var(--dp-hover-bg, var(--theme-hovered-item-background));
+}
+
+.dp-web-shell .dp-icon-btn {
+  border-radius: var(--dp-radius-sm, 6px);
+}
+
+.dp-web-shell .dp-icon-btn:active,
+.dp-web-shell .dp-titlebar-action-btn:active,
+.dp-web-shell .dp-cpp-ctrl-btn:active,
+.dp-web-shell .dp-cp-ctrl-btn:active,
+.dp-web-shell .dp-pq-tool-btn:active,
+.dp-web-shell .dp-pq-mini-btn:active,
+.dp-web-shell .dp-np-back-btn:active,
+.dp-web-shell .dp-hl-back-btn:active {
+  transform: scale(0.92);
+}
+
+.dp-web-shell .dp-chip-btn:active,
+.dp-web-shell .dp-theme-swatch-card:active {
+  transform: scale(0.96);
+}
+
+.dp-web-shell .dp-theme-swatch-card:hover {
+  transform: translate3d(0, -1px, 0);
+}
+
+.dp-web-shell .dp-love:hover {
+  transform: scale(1.1);
+}
+
+.dp-web-shell .dp-love:active {
+  transform: scale(0.9);
+}
+
+/* ============================================================================
+ * 5. Collection Workspace, Tabs, Album Cards, Track Rows & Totals Bar
+ * ============================================================================ */
+
+.dp-web-shell .dp-collection-tab-panel {
+  animation: dp-web-panel-enter var(--dp-duration-fast, 150ms) var(--dp-ease-snappy) backwards;
+}
+
+.dp-web-shell .dp-pane-header {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--dp-border-subtle, transparent);
+}
+
+.dp-web-shell .dp-pill-btn {
+  border: 1px solid transparent;
+}
+
+.dp-web-shell .dp-pill-btn:hover {
+  border-color: var(--dp-border-subtle);
+}
+
+/* Split-pane hairline gutter */
+.dp-web-shell .dp-split-gutter-line {
+  width: 1px;
+  background-color: var(--dp-border-subtle, var(--theme-pane-separators));
+  transition: background-color var(--dp-duration-micro) var(--dp-ease-snappy),
+    transform var(--dp-duration-micro) var(--dp-ease-snappy);
+}
+
+.dp-web-shell .dp-split-gutter:hover .dp-split-gutter-line,
+.dp-web-shell .dp-split-gutter-active .dp-split-gutter-line {
+  background-color: var(--theme-accent-color);
+  transform: scaleX(2);
+}
+
+/* Album grid cards: subtle elevation, hairline frame & smooth art hover zoom */
+.dp-web-shell .dp-album-card {
+  border: 1px solid transparent;
+}
+
+.dp-web-shell .dp-album-card:hover {
+  background-color: var(--dp-hover-bg, var(--theme-hovered-item-background));
+  border-color: var(--dp-border-subtle);
+  transform: translate3d(0, -2px, 0);
+}
+
+.dp-web-shell .dp-album-card-selected {
+  background-color: var(--dp-accent-soft, var(--theme-selected-item-background));
+  border-color: var(--dp-border-accent, var(--theme-accent-color));
+}
+
+.dp-web-shell .dp-album-cover {
+  border-radius: var(--dp-radius-sm, 6px);
+  box-shadow: var(--dp-shadow-art, 0 4px 12px rgba(0, 0, 0, 0.28));
+}
+
+.dp-web-shell .dp-album-cover-img {
+  transition: transform var(--dp-duration-normal, 220ms) var(--dp-ease-standard);
+}
+
+.dp-web-shell .dp-album-card:hover .dp-album-cover-img {
+  transform: scale(1.035);
+}
+
+.dp-web-shell .dp-album-year-badge {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.dp-web-shell .dp-album-detail-cover {
+  border-radius: var(--dp-radius-md, 8px);
+  box-shadow: var(--dp-shadow-art);
+}
+
+/* List rows & Track rows */
+.dp-web-shell .dp-list-item,
+.dp-web-shell .dp-track-row {
+  border: 1px solid transparent;
+}
+
+.dp-web-shell .dp-list-item-selected,
+.dp-web-shell .dp-track-row-selected {
+  border-color: var(--dp-border-accent, transparent);
+}
+
+.dp-web-shell .dp-tracks-col-header {
+  padding: 0 4px;
+  border-radius: var(--dp-radius-xs, 4px);
+}
+
+/* ============================================================================
+ * 6. Bottom Playback Bar, Progress Scrubber & Speed Popover
+ * ============================================================================ */
+
+.dp-web-shell .dp-cpp-root {
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.16);
+}
+
+.dp-web-shell.dp-mode-light .dp-cpp-root {
+  box-shadow: 0 -2px 12px rgba(16, 18, 24, 0.06);
+}
+
+.dp-web-shell .dp-cpp-translucent {
+  background-color: rgba(16, 18, 26, 0.72);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.dp-web-shell .dp-cpp-cover {
+  border-radius: var(--dp-radius-sm, 6px);
+  box-shadow: var(--dp-shadow-art);
+}
+
+.dp-web-shell .dp-cpp-cover:hover {
+  transform: scale(1.045);
+}
+
+.dp-web-shell .dp-cpp-cover:active {
+  transform: scale(0.96);
+}
+
+.dp-web-shell .dp-cpp-play-btn {
+  border-radius: var(--dp-radius-pill, 999px);
+  box-shadow: 0 4px 14px rgba(var(--theme-rgb-accent, 99, 102, 241), 0.36);
+}
+
+.dp-web-shell .dp-cpp-play-btn:hover {
+  transform: scale(1.07);
+  box-shadow: 0 6px 18px rgba(var(--theme-rgb-accent, 99, 102, 241), 0.48);
+}
+
+.dp-web-shell .dp-cpp-play-btn:active {
+  transform: scale(0.94);
+}
+
+.dp-web-shell .dp-cpp-ctrl-btn:hover {
+  transform: scale(1.06);
+}
+
+.dp-web-shell .dp-cpp-speed-trigger {
+  border: 1px solid transparent;
+}
+
+.dp-web-shell .dp-cpp-speed-trigger:hover {
+  border-color: var(--dp-border-subtle);
+}
+
+.dp-web-shell .dp-cpp-speed-popover {
+  border-radius: var(--dp-radius-lg, 12px);
+  border: 1px solid var(--dp-border-default, var(--theme-context-menu-separators));
+  box-shadow: var(--dp-shadow-lg);
+  animation: dp-web-popover-enter var(--dp-duration-fast, 150ms) var(--dp-ease-snappy) backwards;
+}
+
+/* Smooth Playback Progress & Sliders */
+.dp-web-shell .dp-wave-track,
+.dp-web-shell .dp-wave-flat-fill,
+.dp-web-shell .dp-slider-track,
+.dp-web-shell .dp-slider-fill {
+  border-radius: var(--dp-radius-pill, 999px);
+}
+
+.dp-web-shell .dp-wave-thumb,
+.dp-web-shell .dp-slider-thumb {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+  animation: dp-web-thumb-pop var(--dp-duration-instant, 80ms) var(--dp-ease-spring) backwards;
+}
+
+/* ============================================================================
+ * 7. Now Playing, Highlights & Cover Player Polish
+ * ============================================================================ */
+
+.dp-web-shell .dp-np-backdrop-img {
+  object-fit: cover;
+  filter: blur(52px) saturate(1.3);
+  transform: scale(1.14);
+  opacity: 0.36;
+  pointer-events: none;
+}
+
+.dp-web-shell .dp-np-backdrop-scrim {
+  background: radial-gradient(
+    circle at 32% 42%,
+    rgba(var(--theme-rgb-accent, 99, 102, 241), 0.16) 0%,
+    rgba(12, 14, 22, 0.68) 54%,
+    rgba(10, 12, 18, 0.88) 100%
+  );
+  pointer-events: none;
+}
+
+.dp-web-shell .dp-np-backdrop-scrim-light {
+  background: radial-gradient(
+    circle at 32% 42%,
+    rgba(var(--theme-rgb-accent, 99, 102, 241), 0.1) 0%,
+    rgba(246, 247, 251, 0.78) 56%,
+    rgba(246, 247, 251, 0.92) 100%
+  );
+}
+
+.dp-web-shell .dp-np-header {
+  padding: 0 14px;
+  transition: opacity var(--dp-duration-normal, 220ms) var(--dp-ease-smooth);
+}
+
+.dp-web-shell .dp-np-tab-indicator {
+  height: 2.5px;
+  border-radius: var(--dp-radius-pill, 999px);
+  transform-origin: center;
+  animation: dp-web-indicator-in var(--dp-duration-fast, 150ms) var(--dp-ease-snappy) backwards;
+}
+
+.dp-web-shell .dp-np-footer {
+  animation: dp-web-panel-enter var(--dp-duration-normal, 220ms) var(--dp-ease-standard) backwards;
+}
+
+.dp-web-shell .dp-nps-stage {
+  animation: dp-web-panel-enter var(--dp-duration-screen, 260ms) var(--dp-ease-standard) backwards;
+}
+
+.dp-web-shell .dp-nps-cover-wrap {
+  border-radius: var(--dp-radius-lg, 12px);
+  border: 1px solid var(--dp-border-subtle);
+  box-shadow: var(--dp-shadow-lg, 0 20px 52px rgba(0, 0, 0, 0.48));
+}
+
+.dp-web-shell .dp-nps-cover-wrap:hover {
+  transform: scale(1.02);
+}
+
+.dp-web-shell .dp-nps-title {
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+
+.dp-web-shell .dp-nps-overlay {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: dp-web-backdrop-fade var(--dp-duration-fast, 150ms) var(--dp-ease-standard) backwards;
+}
+
+.dp-web-shell .dp-nps-overlay-img {
+  border-radius: var(--dp-radius-lg, 12px);
+  box-shadow: var(--dp-shadow-lg);
+  animation: dp-web-popover-enter var(--dp-duration-normal, 220ms) var(--dp-ease-snappy) backwards;
+}
+
+/* Lyrics & Artist Info sub-pages */
+.dp-web-shell .dp-npl-root,
+.dp-web-shell .dp-npai-root {
+  animation: dp-web-panel-enter var(--dp-duration-fast, 150ms) var(--dp-ease-snappy) backwards;
+}
+
+.dp-web-shell .dp-npl-cover,
+.dp-web-shell .dp-npai-portrait {
+  box-shadow: var(--dp-shadow-art);
+  border: 1px solid var(--dp-border-subtle);
+}
+
+.dp-web-shell .dp-npl-synced-row {
+  transition: background-color var(--dp-duration-micro) var(--dp-ease-snappy),
+    opacity var(--dp-duration-normal) var(--dp-ease-smooth),
+    transform var(--dp-duration-normal) var(--dp-ease-snappy);
+}
+
+.dp-web-shell .dp-npai-bio {
+  line-height: 1.65;
+}
+
+/* Highlights Collage: refined elevation, frosted pills, subtle staggered entrance */
+.dp-web-shell .dp-hl-header {
+  padding: 0 14px;
+}
+
+.dp-web-shell .dp-hl-card {
+  border-radius: var(--dp-radius-lg, 12px);
+  border: 1px solid var(--dp-border-subtle);
+  box-shadow: var(--dp-shadow-sm);
+  animation: dp-web-card-stagger var(--dp-duration-screen, 260ms) var(--dp-ease-standard) backwards;
+}
+
+.dp-web-shell .dp-hl-card:nth-child(2) { animation-delay: 25ms; }
+.dp-web-shell .dp-hl-card:nth-child(3) { animation-delay: 50ms; }
+.dp-web-shell .dp-hl-card:nth-child(4) { animation-delay: 75ms; }
+.dp-web-shell .dp-hl-card:nth-child(5) { animation-delay: 100ms; }
+.dp-web-shell .dp-hl-card:nth-child(6) { animation-delay: 120ms; }
+.dp-web-shell .dp-hl-card:nth-child(7) { animation-delay: 140ms; }
+.dp-web-shell .dp-hl-card:nth-child(8) { animation-delay: 160ms; }
+
+.dp-web-shell .dp-hl-card:hover {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: var(--dp-shadow-md);
+  border-color: var(--dp-border-accent);
+}
+
+.dp-web-shell .dp-hl-card:hover .dp-hl-cover-img {
+  transform: scale(1.04);
+}
+
+.dp-web-shell .dp-hl-cover-img {
+  transition: transform var(--dp-duration-normal, 220ms) var(--dp-ease-standard);
+}
+
+.dp-web-shell .dp-hl-badge {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.dp-web-shell .dp-hl-hover-overlay {
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: dp-web-backdrop-fade var(--dp-duration-micro, 120ms) var(--dp-ease-snappy) backwards;
+}
+
+.dp-web-shell .dp-hl-play-circle {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  animation: dp-web-thumb-pop var(--dp-duration-fast, 150ms) var(--dp-ease-spring) backwards;
+}
+
+.dp-web-shell .dp-hl-caption {
+  background: linear-gradient(to top, rgba(8, 10, 15, 0.86), rgba(8, 10, 15, 0.52) 70%, transparent);
+}
+
+/* Cover Player: centered framed mini-player card on desktop browsers */
+@media (min-width: 520px) {
+  .dp-web-shell.dp-route-coverplayer .dp-route-viewport {
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: radial-gradient(
+      circle at 50% 35%,
+      var(--dp-accent-subtle, rgba(99, 102, 241, 0.1)) 0%,
+      var(--dp-surface-0, var(--theme-main-background)) 65%
+    );
+  }
+
+  .dp-web-shell.dp-route-coverplayer dp-cover-player {
+    width: 380px;
+    height: min(448px, calc(100vh - 48px));
+    max-height: 448px;
+    flex-grow: 0;
+    border-radius: var(--dp-radius-xl, 16px);
+    overflow: hidden;
+    border: 1px solid var(--dp-border-default);
+    box-shadow: var(--dp-shadow-lg);
+  }
+}
+
+/* ============================================================================
+ * 8. Overlays: Context Menus, Modals, Queue Drawer, Notifications
+ * ============================================================================ */
+
+.dp-web-shell .dp-context-menu {
+  border-radius: var(--dp-radius-md, 8px);
+  border: 1px solid var(--dp-border-default, var(--theme-context-menu-separators));
+  box-shadow: var(--dp-shadow-md);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: dp-web-popover-enter var(--dp-duration-micro, 120ms) var(--dp-ease-snappy) backwards;
+}
+
+.dp-web-shell .dp-context-menu-item {
+  border-radius: var(--dp-radius-xs, 4px);
+  margin: 0 4px;
+  width: calc(100% - 8px);
+}
+
+.dp-web-shell .dp-modal-backdrop,
+.dp-web-shell .dp-drawer-backdrop-visible,
+.dp-web-shell .dp-semantic-zoom-backdrop {
+  animation: dp-web-backdrop-fade var(--dp-duration-fast, 150ms) var(--dp-ease-standard) backwards;
+}
+
+.dp-web-shell .dp-modal-card {
+  border-radius: var(--dp-radius-lg, 12px);
+  border: 1px solid var(--dp-border-default);
+  box-shadow: var(--dp-shadow-lg);
+}
+
+.dp-web-shell .dp-drawer-panel {
+  border-color: var(--dp-border-subtle);
+  box-shadow: var(--dp-shadow-lg);
+}
+
+.dp-web-shell .dp-drawer-body {
+  padding: 12px 14px;
+}
+
+.dp-web-shell .dp-pq-row {
+  border: 1px solid transparent;
+}
+
+.dp-web-shell .dp-pq-row-active {
+  background-color: var(--dp-accent-soft, var(--theme-selected-item-background));
+  border-color: var(--dp-border-accent);
+}
+
+.dp-web-shell .dp-notification-bar {
+  animation: dp-web-notification-drop var(--dp-duration-normal, 220ms) var(--dp-ease-snappy) backwards;
+  box-shadow: var(--dp-shadow-sm);
+}
+
+/* ============================================================================
+ * 9. Clean Custom Scrollbars (Chromium / Edge / Safari / Firefox)
+ * ============================================================================ */
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -151,6 +953,311 @@ input {
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: var(--theme-scroll-bars, #6366f1);
-  border-radius: 4px;
+  background-color: rgba(var(--theme-rgb-base, 244, 246, 251), 0.18);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(var(--theme-rgb-accent, 99, 102, 241), 0.65);
+}
+
+/* ============================================================================
+ * 10. Responsive Breakpoints (Tablet <= 1024px, Mobile <= 768px, Compact <= 520px)
+ * Scoped under .dp-web-shell so specificity beats runtime component <style> tags.
+ * ============================================================================ */
+
+@media (max-width: 1024px) {
+  .dp-web-shell .dp-hl-collage {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .dp-web-shell .dp-cpp-volume-slider {
+    width: 68px;
+  }
+}
+
+@media (max-width: 900px) {
+  .dp-web-shell .dp-cpp-bar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .dp-web-shell .dp-cpp-volume-slider {
+    display: none;
+  }
+
+  .dp-web-shell .dp-nps-root {
+    padding: 20px 24px;
+  }
+
+  .dp-web-shell .dp-nps-stage {
+    gap: 24px;
+  }
+
+  .dp-web-shell .dp-nps-cover-wrap,
+  .dp-web-shell .dp-nps-cover-img,
+  .dp-web-shell .dp-nps-cover-placeholder {
+    width: 220px;
+    height: 220px;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Titlebar navigation tabs scroll horizontally on narrow viewports */
+  .dp-web-shell .dp-titlebar-nav {
+    margin-left: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 58vw;
+  }
+
+  .dp-web-shell .dp-titlebar-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Collection topbar: scrollable tab rail + full-width search bar (0,3,0 beats emulated view styles) */
+  .dp-app-root.dp-web-shell .dp-collection-topbar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .dp-app-root.dp-web-shell .dp-collection-tabs {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .dp-app-root.dp-web-shell .dp-collection-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dp-app-root.dp-web-shell .dp-collection-tab {
+    flex-shrink: 0;
+    height: 30px;
+    padding: 0 10px;
+  }
+
+  .dp-app-root.dp-web-shell .dp-collection-topbar-right {
+    width: 100%;
+  }
+
+  .dp-app-root.dp-web-shell .dp-collection-topbar-right dp-search-box,
+  .dp-app-root.dp-web-shell .dp-collection-topbar-right .dp-search-box {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* Split panes: preserve readable pane widths via horizontal scroll on narrow screens */
+  .dp-web-shell .dp-split-pane {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+  }
+
+  .dp-web-shell .dp-split-pane-panel {
+    min-width: 260px;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+  }
+
+  /* Bottom playback bar: clean mobile layout with zero collision */
+  .dp-web-shell .dp-cpp-bar {
+    height: 68px;
+    padding: 0 12px;
+    gap: 10px;
+  }
+
+  .dp-web-shell .dp-cpp-left {
+    flex-grow: 1;
+    flex-basis: auto;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .dp-web-shell .dp-cpp-cover,
+  .dp-web-shell .dp-cpp-cover-img {
+    width: 44px;
+    height: 44px;
+  }
+
+  .dp-web-shell .dp-cpp-right {
+    flex-grow: 0;
+    flex-basis: auto;
+    gap: 4px;
+  }
+
+  .dp-web-shell .dp-cpp-speed-trigger,
+  .dp-web-shell .dp-cpp-volume-group {
+    display: none;
+  }
+
+  /* Hide extra desktop-only right dock icons on mobile, keeping Queue button visible */
+  .dp-web-shell .dp-cpp-right > .dp-cpp-ctrl-btn:not(:nth-last-child(2)) {
+    display: none;
+  }
+
+  /* Now Playing Showcase: vertical centered hero on mobile */
+  .dp-web-shell .dp-nps-root {
+    padding: 16px 20px;
+  }
+
+  .dp-web-shell .dp-nps-stage {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 18px;
+  }
+
+  .dp-web-shell .dp-nps-cover-wrap,
+  .dp-web-shell .dp-nps-cover-img,
+  .dp-web-shell .dp-nps-cover-placeholder {
+    width: min(220px, 58vw);
+    height: min(220px, 58vw);
+  }
+
+  .dp-web-shell .dp-nps-info {
+    align-items: center;
+    width: 100%;
+    padding-bottom: 0;
+  }
+
+  .dp-web-shell .dp-nps-title {
+    font-size: 24px;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+
+  .dp-web-shell .dp-nps-artists-row,
+  .dp-web-shell .dp-nps-feedback {
+    justify-content: center;
+  }
+
+  /* Now Playing Lyrics & Artist Info: vertical stack on mobile */
+  .dp-web-shell .dp-npl-root,
+  .dp-web-shell .dp-npai-layout {
+    flex-direction: column;
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .dp-web-shell .dp-npl-sidebar,
+  .dp-web-shell .dp-npai-artist-col {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .dp-web-shell .dp-npl-cover,
+  .dp-web-shell .dp-npl-cover-img,
+  .dp-web-shell .dp-npai-portrait,
+  .dp-web-shell .dp-npai-portrait-img {
+    width: 72px;
+    height: 72px;
+  }
+
+  /* Highlights collage: 2 columns on mobile */
+  .dp-web-shell .dp-hl-collage {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .dp-web-shell .dp-hl-body {
+    padding: 14px;
+  }
+
+  /* Page content padding on mobile */
+  .dp-web-shell .dp-page-content {
+    padding: 16px;
+  }
+
+  /* Drawer & modals never overflow mobile viewport */
+  .dp-web-shell .dp-drawer-panel-right {
+    max-width: min(360px, 92vw);
+  }
+
+  .dp-web-shell .dp-modal-card {
+    max-width: calc(100vw - 24px) !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .dp-web-shell .dp-cpp-bar {
+    height: 62px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .dp-web-shell .dp-cpp-cover,
+  .dp-web-shell .dp-cpp-cover-img {
+    width: 40px;
+    height: 40px;
+  }
+
+  .dp-web-shell .dp-cpp-feedback-row {
+    display: none;
+  }
+
+  .dp-web-shell .dp-cpp-transport {
+    gap: 2px;
+  }
+
+  /* Hide Shuffle (1st) and Loop (.dp-cpp-loop-btn) on ultra-narrow viewports */
+  .dp-web-shell .dp-cpp-transport > .dp-cpp-ctrl-btn:first-child,
+  .dp-web-shell .dp-cpp-loop-btn {
+    display: none;
+  }
+
+  .dp-web-shell .dp-cpp-play-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .dp-web-shell .dp-cpp-time-btn {
+    display: none;
+  }
+
+  .dp-web-shell .dp-totals-bar {
+    padding: 0 12px;
+  }
+
+  .dp-web-shell .dp-hl-collage {
+    grid-template-columns: 1fr;
+  }
+
+  .dp-web-shell .dp-hl-card-featured {
+    grid-column: span 1;
+    height: 200px;
+  }
+}
+
+/* ============================================================================
+ * 11. Reduced Motion Override
+ * ============================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .dp-web-shell .dp-album-card:hover,
+  .dp-web-shell .dp-album-card:hover .dp-album-cover-img,
+  .dp-web-shell .dp-hl-card:hover,
+  .dp-web-shell .dp-hl-card:hover .dp-hl-cover-img,
+  .dp-web-shell .dp-cpp-cover:hover,
+  .dp-web-shell .dp-cpp-play-btn:hover,
+  .dp-web-shell .dp-cpp-ctrl-btn:hover,
+  .dp-web-shell .dp-nps-cover-wrap:hover,
+  .dp-web-shell .dp-accent-btn:hover,
+  .dp-web-shell .dp-theme-swatch-card:hover {
+    transform: none !important;
+  }
 }

@@ -156,7 +156,7 @@ export class WebSystemIntegrationAdapter implements ISystemIntegration {
       mql.addEventListener?.('change', (ev) => this.nativeThemeSubject.next(ev.matches));
     }
 
-    // 2. Global keyboard shortcuts (skip plain keys when focused inside text inputs)
+    // 2. Global keyboard shortcuts (skip plain keys when focused inside text inputs or interactive buttons)
     window.addEventListener('keydown', (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toUpperCase() ?? '';
@@ -164,7 +164,14 @@ export class WebSystemIntegrationAdapter implements ISystemIntegration {
       if (isTextInput && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== 'Escape') {
         return;
       }
+      const isButtonLike =
+        tag === 'BUTTON' ||
+        tag === 'A' ||
+        target?.getAttribute?.('role') === 'button';
       const shortcut = normalizeKeyboardEvent(e);
+      if (shortcut === 'Space' && isButtonLike) {
+        return;
+      }
       if (shortcut === 'Ctrl+KeyF' || shortcut === 'Space') {
         if (!isTextInput || shortcut === 'Ctrl+KeyF') {
           e.preventDefault();
