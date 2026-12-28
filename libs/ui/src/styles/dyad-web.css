@@ -1,0 +1,182 @@
+/* ============================================================================
+ * Dyad Web Progressive Enhancement & Motion Stylesheet (apps/web only)
+ *
+ * Complements MasonKit-safe `dyad-theme.css` with browser-only capabilities:
+ *  - CSS px-unit spacing, radii, typography, and border tokens
+ *  - Unified CSS motion durations & cubic-bezier easing tokens
+ *  - Subtle GPU-composited micro-transitions & elevation shadows
+ *  - Tabular numerals for timers & track numbers
+ *  - Accessible keyboard :focus-visible rings
+ *  - Full @media (prefers-reduced-motion: reduce) support
+ * ============================================================================ */
+
+:root,
+.ns-root,
+.ns-modal {
+  /* Spacing scale (px) */
+  --dp-space-0-5: 2px;
+  --dp-space-1: 4px;
+  --dp-space-1-5: 6px;
+  --dp-space-2: 8px;
+  --dp-space-2-5: 10px;
+  --dp-space-3: 12px;
+  --dp-space-4: 16px;
+  --dp-space-5: 20px;
+  --dp-space-6: 24px;
+  --dp-space-8: 32px;
+
+  /* Corner radii (px) */
+  --dp-radius-xs: 4px;
+  --dp-radius-sm: 6px;
+  --dp-radius-md: 8px;
+  --dp-radius-lg: 12px;
+  --dp-radius-xl: 16px;
+  --dp-radius-pill: 999px;
+
+  /* Typography scale (px) */
+  --dp-text-overline: 10px;
+  --dp-text-caption: 11px;
+  --dp-text-body-sm: 12px;
+  --dp-text-body: 13px;
+  --dp-text-body-md: 14px;
+  --dp-text-title-sm: 16px;
+  --dp-text-title-md: 18px;
+  --dp-text-title-lg: 22px;
+  --dp-text-display: 28px;
+
+  /* Border & Elevation shadows */
+  --dp-border-width: 1px;
+  --dp-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
+  --dp-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --dp-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.48);
+  --dp-shadow-art: 0 6px 20px rgba(0, 0, 0, 0.36), 0 0 0 1px var(--dp-border-subtle);
+  --dp-ring-focus: 0 0 0 2px var(--theme-main-background), 0 0 0 4px var(--theme-accent-color);
+
+  /* Unified motion tokens */
+  --dp-duration-instant: 80ms;
+  --dp-duration-micro: 120ms;
+  --dp-duration-fast: 150ms;
+  --dp-duration-normal: 220ms;
+  --dp-duration-screen: 260ms;
+  --dp-duration-sheet: 300ms;
+
+  --dp-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --dp-ease-decelerate: cubic-bezier(0, 0, 0.2, 1);
+  --dp-ease-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --dp-ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --dp-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --dp-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.dp-mode-light {
+  --dp-shadow-sm: 0 2px 8px rgba(16, 18, 24, 0.08);
+  --dp-shadow-md: 0 10px 28px rgba(16, 18, 24, 0.12);
+  --dp-shadow-lg: 0 18px 48px rgba(16, 18, 24, 0.18);
+  --dp-shadow-art: 0 6px 18px rgba(16, 18, 24, 0.14), 0 0 0 1px var(--dp-border-subtle);
+}
+
+/* Tabular numerals for track timers, counters, and track numbers */
+.dp-tabular-nums,
+.dp-timer,
+.dp-track-duration,
+.dp-track-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Crisp GPU-composited micro-interactions on shared UI primitives */
+.dp-btn,
+.dp-row-interactive,
+.dp-accent-btn,
+.dp-transparent-btn,
+.dp-danger-btn,
+.dp-icon-btn,
+.dp-icon-text-btn,
+.dp-context-menu-item,
+.dp-search-box,
+.dp-toggle-track,
+.dp-toggle-thumb {
+  transition-property: background-color, border-color, color, opacity, transform, box-shadow;
+  transition-duration: var(--dp-duration-micro);
+  transition-timing-function: var(--dp-ease-snappy);
+}
+
+.dp-accent-btn:active,
+.dp-transparent-btn:active,
+.dp-danger-btn:active,
+.dp-icon-btn:active {
+  transform: scale(0.96);
+}
+
+.dp-modal-card {
+  box-shadow: var(--dp-shadow-lg);
+}
+
+.dp-context-menu {
+  box-shadow: var(--dp-shadow-md);
+}
+
+.dp-drawer-panel {
+  box-shadow: var(--dp-shadow-lg);
+}
+
+.dp-modal-backdrop,
+.dp-drawer-backdrop-visible,
+.dp-semantic-zoom-backdrop {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Accessible keyboard focus-visible rings */
+.dp-btn:focus-visible,
+.dp-focus-ring:focus-visible,
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--dp-ring-focus);
+}
+
+/* Utility keyframes for subtle view/card entrances (GPU transform + opacity only) */
+@keyframes dp-fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dp-scale-fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.dp-motion-enter {
+  animation: dp-fade-slide-up var(--dp-duration-screen) var(--dp-ease-standard) backwards;
+}
+
+.dp-motion-pop {
+  animation: dp-scale-fade-in var(--dp-duration-normal) var(--dp-ease-snappy) backwards;
+}
+
+/* Respect OS reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

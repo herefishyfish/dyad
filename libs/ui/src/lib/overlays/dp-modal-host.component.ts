@@ -6,6 +6,7 @@ import {
   inject,
 } from '@angular/core';
 import { DpIconComponent } from '../icons/dp-icon.component';
+import { animateDyadEntrance } from '../motion/dyad-motion';
 import { DpModalAction, DpModalEntry, DpModalService } from './dp-modal.service';
 
 /**
@@ -22,9 +23,10 @@ import { DpModalAction, DpModalEntry, DpModalService } from './dp-modal.service'
     @for (modal of modalService.modals(); track modal.id) {
       <div class="dp-modal-backdrop" (tap)="onBackdropTap(modal)">
         <div
-          class="dp-modal-card"
+          class="dp-modal-card dp-motion-pop"
           [style.width.px]="modal.config.width"
           [style.maxWidth.px]="modal.config.maxWidth ?? null"
+          (loaded)="onModalCardLoaded($event)"
           (tap)="stopPropagation($event)"
         >
           @if (modal.config.title || modal.config.showCloseButton) {
@@ -85,6 +87,10 @@ export class DpModalHostComponent {
 
   onActionTap(modal: DpModalEntry, action: DpModalAction): void {
     this.modalService.close(modal.id, action.result);
+  }
+
+  onModalCardLoaded(event: unknown): void {
+    animateDyadEntrance(event, 'modal', { deferFrame: true });
   }
 
   stopPropagation(event: any): void {

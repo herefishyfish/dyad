@@ -57,7 +57,7 @@ describe('SettingsService, ThemeTokenService & TranslatorService', () => {
     expect(settings.albumKeyIndex).toBe('3');
   });
 
-  it('computes all 50 CSS tokens across all 12 built-in themes + light/dark + system/album accent', async () => {
+  it('computes all 50 legacy + 24 semantic --dp-* CSS tokens across all 12 built-in themes + light/dark + system/album accent', async () => {
     expect(BUILT_IN_THEMES).toHaveLength(12);
     const fs = new InMemoryFileSystem();
     const system = new MockSystemIntegration();
@@ -73,10 +73,14 @@ describe('SettingsService, ThemeTokenService & TranslatorService', () => {
     for (const theme of BUILT_IN_THEMES) {
       themeService.selectThemeByName(theme.name);
       const tokens = themeService.tokens();
-      expect(Object.keys(tokens).length).toBe(50);
+      expect(Object.keys(tokens).length).toBe(74);
       expect(tokens['--theme-accent-color']).toBe(theme.coreColors.accentColor);
       expect(tokens['--theme-accent-color-500']).toBe(theme.coreColors.accentColor.toLowerCase());
       expect(tokens['--theme-main-background']).toBe(theme.darkColors.mainBackground);
+      expect(tokens['--dp-surface-0']).toBe(theme.darkColors.mainBackground);
+      expect(tokens['--dp-surface-2']).toBe(theme.darkColors.headerBackground);
+      expect(tokens['--dp-border-subtle']).toBe('rgba(255, 255, 255, 0.06)');
+      expect(tokens['--dp-accent-soft']).toContain('rgba(');
     }
 
     // Dyad default obsidian & violet-cyan palette

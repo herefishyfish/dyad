@@ -1,3 +1,5 @@
+import { buildDyadSurfaceTokens } from './dyad-design-tokens';
+
 export interface DpThemeCoreColors {
   readonly primaryColor: string;
   readonly secondaryColor: string;
@@ -854,6 +856,24 @@ export function buildDpThemeTokens(
     '--theme-button-border': neutral.buttonBorder,
     '--theme-highlight-foreground': neutral.highlightForeground,
     '--theme-album-info-text-align': theme.centerAlbumInfoText ? 'center' : 'left',
+
+    // Unified Dyad Experience Layer Semantic Surface, Hairline & State Tokens
+    ...buildDyadSurfaceTokens({
+      mainBackground: neutral.mainBackground,
+      sidePaneBackground: neutral.sidePaneBackground,
+      headerBackground: neutral.headerBackground,
+      albumCoverBackground: neutral.albumCoverBackground,
+      dialogBackground: neutral.dialogBackground,
+      primaryText: neutral.primaryText,
+      secondaryText: neutral.secondaryText,
+      hoveredItemBackground: neutral.hoveredItemBackground,
+      selectedItemBackground: neutral.selectedItemBackground,
+      accentRgbCsv: `${ar}, ${ag}, ${ab}`,
+      baseRgbCsv: `${tr}, ${tg}, ${tb}`,
+      accentHoverHex: mixHex(accent, '#ffffff', 0.15),
+      accentPressedHex: mixHex(accent, '#000000', 0.1),
+      isLight,
+    }),
   };
 }
 

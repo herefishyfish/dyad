@@ -1,13 +1,18 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   EventEmitter,
   Input,
   NO_ERRORS_SCHEMA,
+  OnDestroy,
   Output,
+  effect,
   signal,
+  viewChild,
 } from '@angular/core';
 import { DpIconComponent } from '../icons/dp-icon.component';
+import { DyadMotionHandle, animateDyadEntrance } from '../motion/dyad-motion';
 
 export type DpDrawerPosition = 'right' | 'bottom';
 
@@ -31,6 +36,7 @@ export type DpDrawerPosition = 'right' | 'bottom';
         (tap)="onBackdropTap()"
       >
         <div
+          #drawerPanel
           class="dp-drawer-panel"
           [class.dp-drawer-panel-right]="positionSignal() === 'right'"
           [class.dp-drawer-panel-bottom]="positionSignal() === 'bottom'"
@@ -56,7 +62,7 @@ export type DpDrawerPosition = 'right' | 'bottom';
     }
   `,
 })
-export class DpDrawerComponent {
+export class DpDrawerComponent implements OnDestroy {
   readonly openSignal = signal<boolean>(false);
   readonly positionSignal = signal<DpDrawerPosition>('right');
   readonly sizeSignal = signal<number>(340);
@@ -64,6 +70,26 @@ export class DpDrawerComponent {
   readonly showBackdropSignal = signal<boolean>(true);
   readonly showCloseButtonSignal = signal<boolean>(true);
   readonly closeOnBackdropClickSignal = signal<boolean>(true);
+
+  private readonly drawerPanel = viewChild<ElementRef>('drawerPanel');
+  private activeMotion: DyadMotionHandle | null = null;
+
+  constructor() {
+    effect(() => {
+      const open = this.openSignal();
+      const panel = this.drawerPanel();
+      if (open && panel) {
+        this.activeMotion?.cancel();
+        const preset = this.positionSignal() === 'bottom' ? 'drawer-bottom' : 'drawer-right';
+        this.activeMotion = animateDyadEntrance(panel, preset, { deferFrame: true });
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.activeMotion?.cancel();
+    this.activeMotion = null;
+  }
 
   @Input()
   set open(value: boolean) {

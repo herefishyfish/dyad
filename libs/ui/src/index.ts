@@ -48,5 +48,9 @@ export * from './lib/controls/dp-step-indicator.component';
 export * from './lib/controls/dp-semantic-zoom.component';
 export * from './lib/controls/dp-window-controls.component';
 
-// 7. Theme definitions & runtime token utilities
+// 7. Theme definitions, design tokens & runtime token utilities
 export * from './lib/theme/dyad-theme-tokens';
+export * from './lib/theme/dyad-design-tokens';
+
+// 8. Unified cross-platform motion system
+export * from './lib/motion/dyad-motion';

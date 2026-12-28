@@ -3,8 +3,8 @@
 /* Shared Dyad dark theme shell styles for MasonKit */
 
 Page {
-  background-color: #111111;
-  color: #ffffff;
+  background-color: var(--theme-main-background);
+  color: var(--theme-primary-text);
 }
 
 dyad-home,
@@ -21,8 +21,8 @@ dyad-shell {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  background-color: #111111;
-  color: #ffffff;
+  background-color: var(--theme-main-background);
+  color: var(--theme-primary-text);
 }
 
 .dyad-header {
@@ -32,9 +32,9 @@ dyad-shell {
   align-items: center;
   justify-content: space-between;
   padding: 12 20;
-  background-color: #161616;
+  background-color: var(--dp-surface-2);
   border-bottom-width: 1;
-  border-bottom-color: #262626;
+  border-bottom-color: var(--dp-border-subtle);
 }
 
 .brand-group {
@@ -51,7 +51,7 @@ dyad-shell {
   width: 30;
   height: 30;
   border-radius: 8;
-  background-color: #fb1f60;
+  background-color: var(--theme-accent-color);
 }
 
 .brand-glyph {
@@ -97,7 +97,7 @@ dyad-shell {
 }
 
 .nav-tab-text-active {
-  color: #fb1f60;
+  color: var(--theme-accent-color);
   font-weight: 700;
 }
 
@@ -226,7 +226,7 @@ dyad-shell {
 .accent-button {
   padding: 8 16;
   border-radius: 18;
-  background-color: #fb1f60;
+  background-color: var(--theme-accent-color);
 }
 
 .accent-button-text {
@@ -253,8 +253,8 @@ dyad-shell {
 }
 
 .album-card-selected {
-  border-color: #fb1f60;
-  background-color: #22191d;
+  border-color: var(--dp-border-accent);
+  background-color: var(--dp-accent-subtle);
 }
 
 .album-art {
@@ -378,7 +378,7 @@ dyad-shell {
   width: 36;
   height: 36;
   border-radius: 18;
-  background-color: #fb1f60;
+  background-color: var(--theme-accent-color);
 }
 
 .play-btn-text {
@@ -413,7 +413,7 @@ dyad-shell {
   width: 38%;
   height: 4;
   border-radius: 2;
-  background-color: #fb1f60;
+  background-color: var(--theme-accent-color);
 }
 
 .volume-group {

@@ -240,6 +240,32 @@ export class ThemeTokenService {
       '--theme-highlight-foreground': neutral.highlightForeground,
       '--theme-album-info-text-align': theme.options.centerAlbumInfoText ? 'center' : 'left',
       '--fontsize': `${s.fontSize}px`,
+
+      // Unified Dyad Experience Layer Semantic Surface, Hairline & State Tokens
+      '--dp-surface-0': neutral.mainBackground,
+      '--dp-surface-1': neutral.sidePaneBackground,
+      '--dp-surface-2': neutral.headerBackground,
+      '--dp-surface-3': neutral.albumCoverBackground,
+      '--dp-surface-overlay': neutral.dialogBackground,
+      '--dp-scrim': isLight ? 'rgba(16, 18, 24, 0.40)' : 'rgba(8, 10, 15, 0.62)',
+      '--dp-scrim-strong': isLight ? 'rgba(16, 18, 24, 0.56)' : 'rgba(8, 10, 15, 0.78)',
+      '--dp-border-subtle': isLight ? 'rgba(16, 18, 24, 0.07)' : 'rgba(255, 255, 255, 0.06)',
+      '--dp-border-default': isLight ? 'rgba(16, 18, 24, 0.12)' : 'rgba(255, 255, 255, 0.10)',
+      '--dp-border-strong': isLight ? 'rgba(16, 18, 24, 0.20)' : 'rgba(255, 255, 255, 0.16)',
+      '--dp-border-accent': `rgba(${accentRgb}, 0.45)`,
+      '--dp-text-primary': neutral.primaryText,
+      '--dp-text-secondary': neutral.secondaryText,
+      '--dp-text-muted': isLight ? `rgba(${baseRgb}, 0.50)` : `rgba(${baseRgb}, 0.52)`,
+      '--dp-hover-bg': neutral.hoveredItemBackground,
+      '--dp-active-bg': neutral.selectedItemBackground,
+      '--dp-pressed-bg': isLight ? 'rgba(16, 18, 24, 0.12)' : 'rgba(255, 255, 255, 0.14)',
+      '--dp-accent-soft': `rgba(${accentRgb}, 0.16)`,
+      '--dp-accent-subtle': `rgba(${accentRgb}, 0.10)`,
+      '--dp-accent-hover': palette.color400,
+      '--dp-accent-pressed': palette.color600,
+      '--dp-danger': '#e5484d',
+      '--dp-warning': '#e59322',
+      '--dp-success': '#22a568',
     };
   }
 

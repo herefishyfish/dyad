@@ -28,6 +28,21 @@ export const DYAD_DARK_THEME: DyadThemePalette = {
   textMuted: '#8c95aa',
 };
 
+export const DYAD_LIGHT_THEME: DyadThemePalette = {
+  name: 'Dyad',
+  mode: 'light',
+  primary: '#7c3aed',
+  secondary: '#06b6d4',
+  accent: '#6366f1',
+  backgroundPrimary: '#f6f7fb',
+  backgroundSecondary: '#ffffff',
+  backgroundElevated: '#eef0f6',
+  surfaceBorder: '#dce0ec',
+  textPrimary: '#101218',
+  textSecondary: '#4f5970',
+  textMuted: '#64708a',
+};
+
 export const DYAD_PLACEHOLDER_ALBUMS = [
   { id: '1', title: 'Midnight Echoes', artist: 'Neon Horizon', year: '2025', tracks: 11, color: '#7c3aed' },
   { id: '2', title: 'Solar Drift', artist: 'Velvet Pulse', year: '2024', tracks: 9, color: '#06b6d4' },
