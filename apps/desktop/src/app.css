@@ -1,10 +1,16 @@
 @import '../../../libs/ui/src/styles/dyad-tokens.css';
 
+/* ============================================================================
+ * Dyad Desktop Experience Layer (WinUI 3 + MasonKit)
+ * Strict MasonKit CSS hygiene: no :root, no ::before/::after, no :nth-child,
+ * no CSS transition*, explicit background-color: transparent on interactive divs.
+ * ============================================================================ */
+
 .dp-app-root {
   width: 100%;
   height: 100%;
-  background-color: var(--theme-main-background);
-  color: var(--theme-primary-text);
+  background-color: var(--dp-surface-0);
+  color: var(--dp-text-primary);
   font-family: 'Open Sans', sans-serif;
 }
 
@@ -14,15 +20,417 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  background-color: var(--theme-main-background);
-  color: var(--theme-primary-text);
+  background-color: var(--dp-surface-0);
+  color: var(--dp-text-primary);
 }
 
 .dp-route-viewport {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex-grow: 1;
   width: 100%;
   min-height: 0;
-  background-color: var(--theme-main-background);
+  background-color: var(--dp-surface-0);
+  overflow: hidden;
+}
+
+.dp-route-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background-color: var(--dp-surface-0);
+}
+
+.dp-collection-layer {
+  display: flex;
+  z-index: 1;
+}
+
+.dp-overlay-route-layer {
+  z-index: 20;
+}
+
+.dp-layer-visible {
+  display: flex;
+}
+
+.dp-layer-hidden {
+  display: none;
+}
+
+/* ============================================================================
+ * Shared Desktop Title Bar & Navigation Tabs
+ * ============================================================================ */
+
+.dp-titlebar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  width: 100%;
+  height: 46;
+  padding-left: 14;
+  background-color: var(--dp-surface-2);
+  border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
+}
+
+.dp-titlebar-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10;
+  flex-shrink: 0;
+}
+
+.dp-titlebar-brand-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9;
+  padding: 4 6 4 2;
+}
+
+.dp-titlebar-brand-icon {
+  width: 22;
+  height: 22;
+  border-radius: 6;
+  flex-shrink: 0;
+}
+
+.dp-titlebar-brand-name {
+  font-size: 16;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--dp-text-primary);
+}
+
+.dp-titlebar-page-title {
+  font-size: 15;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--dp-text-primary);
+}
+
+.dp-titlebar-nav {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4;
+  margin-left: 16;
+  flex-shrink: 0;
+}
+
+.dp-titlebar-drag {
+  flex-grow: 1;
+  height: 46;
+  background-color: transparent;
+}
+
+.dp-titlebar-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4;
+  flex-shrink: 0;
+}
+
+.dp-titlebar-action-btn {
+  width: 34;
+  height: 34;
+  border-radius: 8;
+  background-color: transparent;
+  color: var(--theme-window-button-icon);
+}
+
+.dp-titlebar-action-btn:hover {
+  background-color: var(--dp-hover-bg);
+  color: var(--dp-text-primary);
+}
+
+.dp-titlebar-tab {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 32;
+  padding: 0 12;
+  border-radius: 6;
+  border-width: 1;
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.dp-titlebar-tab:hover {
+  background-color: var(--dp-hover-bg);
+}
+
+.dp-titlebar-tab-active {
+  background-color: var(--dp-accent-soft);
+  border-color: var(--dp-border-accent);
+}
+
+.dp-titlebar-tab-label {
+  font-size: 13;
+  font-weight: 500;
+  color: var(--theme-tab-text);
+}
+
+.dp-titlebar-tab-label-active {
+  font-weight: 600;
+  color: var(--dp-text-primary);
+}
+
+/* ============================================================================
+ * Shared Desktop Page Shell (Settings, Manage Collection, Information, Welcome)
+ * ============================================================================ */
+
+.dp-page-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: var(--dp-surface-0);
+}
+
+.dp-page-scroll {
+  flex-grow: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.dp-page-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 24 32 36 32;
+}
+
+.dp-page-column {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 780;
+  gap: 16;
+}
+
+.dp-section-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 12;
+  padding: 18 20;
+  border-radius: 10;
+  background-color: var(--dp-surface-1);
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
+}
+
+.dp-section-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12;
+}
+
+.dp-section-heading-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3;
+}
+
+.dp-section-title {
+  font-size: 16;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--dp-text-primary);
+}
+
+.dp-section-subtitle {
+  font-size: 12;
+  color: var(--dp-text-secondary);
+}
+
+.dp-row-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10 14;
+  border-radius: 8;
+  background-color: var(--dp-surface-2);
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
+  gap: 12;
+}
+
+.dp-row-card:hover {
+  border-color: var(--dp-border-default);
+}
+
+.dp-row-card-active {
+  background-color: var(--dp-accent-soft);
+  border-color: var(--dp-border-accent);
+}
+
+.dp-chip-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 6 12;
+  border-radius: 6;
+  border-width: 1;
+  border-color: var(--dp-border-default);
+  background-color: var(--dp-surface-2);
+}
+
+.dp-chip-btn:hover {
+  background-color: var(--dp-hover-bg);
+  border-color: var(--dp-border-strong);
+}
+
+.dp-chip-btn-active {
+  background-color: var(--theme-accent-color);
+  border-color: var(--theme-accent-color);
+}
+
+.dp-chip-btn-soft-active {
+  background-color: var(--dp-accent-soft);
+  border-color: var(--dp-border-accent);
+}
+
+.dp-chip-text {
+  font-size: 12;
+  font-weight: 500;
+  color: var(--dp-text-primary);
+}
+
+.dp-chip-text-active {
+  font-weight: 600;
+  color: var(--theme-primary-button-text);
+}
+
+.dp-theme-swatch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7;
+  width: 96;
+  padding: 9 8;
+  border-radius: 8;
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
+  background-color: var(--dp-surface-2);
+}
+
+.dp-theme-swatch-card:hover {
+  background-color: var(--dp-hover-bg);
+  border-color: var(--dp-border-default);
+}
+
+.dp-theme-swatch-card-active {
+  border-width: 2;
+  border-color: var(--theme-accent-color);
+  background-color: var(--dp-accent-soft);
+}
+
+.dp-theme-swatch-bar {
+  display: flex;
+  flex-direction: row;
+  width: 68;
+  height: 22;
+  border-radius: 5;
+  overflow: hidden;
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
+}
+
+.dp-theme-swatch-name {
+  font-size: 11;
+  font-weight: 500;
+  color: var(--dp-text-secondary);
+}
+
+.dp-theme-swatch-name-active {
+  font-weight: 600;
+  color: var(--dp-text-primary);
+}
+
+.dp-field-input {
+  height: 34;
+  padding: 0 10;
+  border-radius: 6;
+  border-width: 1;
+  border-color: var(--dp-border-default);
+  background-color: var(--dp-surface-3);
+  color: var(--dp-text-primary);
+  font-size: 13;
+}
+
+.dp-slider-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12;
+}
+
+.dp-slider-label {
+  font-size: 13;
+  color: var(--dp-text-secondary);
+  width: 196;
+  flex-shrink: 0;
+}
+
+.dp-status-pill {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 3 10;
+  border-radius: 999;
+  background-color: var(--dp-surface-3);
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
+}
+
+.dp-status-pill-active {
+  background-color: var(--dp-accent-soft);
+  border-color: var(--dp-border-accent);
+}
+
+.dp-status-pill-text {
+  font-size: 11;
+  font-weight: 600;
+  color: var(--dp-text-secondary);
+}
+
+.dp-status-pill-text-active {
+  color: var(--theme-accent-color);
+}
+
+.dp-tab-panel {
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.dp-mono-timer {
+  font-family: 'Open Sans', sans-serif;
+  font-size: 11;
+  font-weight: 500;
+  color: var(--dp-text-muted);
+  text-align: right;
+  flex-shrink: 0;
 }

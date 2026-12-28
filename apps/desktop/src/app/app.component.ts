@@ -1,16 +1,19 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Inject,
   NO_ERRORS_SCHEMA,
   OnDestroy,
   OnInit,
   Optional,
+  ViewChild,
   computed,
   effect,
   inject,
+  signal,
 } from '@angular/core';
-import { Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
 import {
   AlbumArtworkRepository,
@@ -41,6 +44,7 @@ import {
   WindowBounds,
 } from '@dyad/core';
 import {
+  DYAD_MOTION_DURATION,
   DpContextMenuHostComponent,
   DpContextMenuService,
   DpModalHostComponent,
@@ -48,9 +52,11 @@ import {
   DpNotificationBarComponent,
   DpNotificationSeverity,
   StyleTargetLike,
+  animateDyadEntrance,
   applyDpThemeTokens,
 } from '@dyad/ui';
 import { CollectionActionsService } from './features/collection';
+import { CollectionPageComponent } from './features/collection/collection-page.component';
 import { DyadDialogService } from './features/dialogs';
 import { PlaybackQueueDrawerComponent, PlayerActionsService } from './features/player';
 import { WindowChromeRegionsService } from './features/chrome';
@@ -149,6 +155,7 @@ function trackEntityToModel(t: Track): TrackModel {
   standalone: true,
   imports: [
     RouterOutlet,
+    CollectionPageComponent,
     DpNotificationBarComponent,
     PlaybackQueueDrawerComponent,
     DpModalHostComponent,
@@ -175,7 +182,20 @@ function trackEntityToModel(t: Track): TrackModel {
         />
 
         <div class="dp-route-viewport">
-          <router-outlet />
+          @if (collectionMounted()) {
+            <div #collectionLayer class="dp-route-layer dp-collection-layer">
+              <dp-collection-page [active]="isCollectionRoute()" />
+            </div>
+          }
+
+          <div
+            #overlayRouteLayer
+            class="dp-route-layer dp-overlay-route-layer"
+            [class.dp-layer-hidden]="isCollectionRoute()"
+            [class.dp-layer-visible]="!isCollectionRoute()"
+          >
+            <router-outlet />
+          </div>
         </div>
 
         <dp-playback-queue-drawer />
@@ -186,6 +206,9 @@ function trackEntityToModel(t: Track): TrackModel {
   `,
 })
 export class AppComponent implements OnInit, OnDestroy {
+  @ViewChild('collectionLayer') collectionLayerRef?: ElementRef<unknown>;
+  @ViewChild('overlayRouteLayer') overlayRouteLayerRef?: ElementRef<unknown>;
+
   readonly themes = inject(ThemeTokenService);
   readonly settings = inject(SettingsService);
   readonly notifications = inject(NotificationService);
@@ -211,6 +234,11 @@ export class AppComponent implements OnInit, OnDestroy {
   private boundsSaveTimer: ReturnType<typeof setTimeout> | undefined;
   private unregisterPlayerHandlers: (() => void) | undefined;
   private unregisterQueueOverlayBlocker: (() => void) | undefined;
+  private lastRoutePath = '';
+
+  readonly currentRoutePath = signal<string>('/loading');
+  readonly collectionMounted = signal<boolean>(false);
+  readonly isCollectionRoute = computed<boolean>(() => this.currentRoutePath() === '/collection');
 
   readonly activeNotification = this.notifications.activeNotification;
   private readonly fontSize = computed<number>(() => this.settings.settings().fontSize);
@@ -251,10 +279,58 @@ export class AppComponent implements OnInit, OnDestroy {
     this.unregisterQueueOverlayBlocker = this.chromeRegions.registerOverlayBlocker(() =>
       this.playerActions.queueDrawerOpen(),
     );
+    this.wireRouteTransitions();
     this.wireCollectionActionHandlers();
     this.wirePlayerActionHandlers();
     this.wireSystemAndWindowEvents();
     this.wireSettingsSync();
+  }
+
+  private wireRouteTransitions(): void {
+    const applyRoute = (rawUrl: string) => {
+      const path = (rawUrl || '/loading').split('?')[0].split('#')[0] || '/loading';
+      const prev = this.lastRoutePath;
+      if (path === prev) {
+        return;
+      }
+      this.lastRoutePath = path;
+      this.currentRoutePath.set(path);
+
+      if (path === '/collection') {
+        const wasMounted = this.collectionMounted();
+        if (!wasMounted) {
+          this.collectionMounted.set(true);
+        }
+        this.chromeRegions.forceSync();
+        if (wasMounted && prev && prev !== '/loading') {
+          animateDyadEntrance(this.collectionLayerRef, 'crossfade', {
+            duration: DYAD_MOTION_DURATION.fast,
+            fromOpacity: 0.9,
+            fromY: 0,
+            deferFrame: true,
+          });
+        }
+      } else if (path === '/coverplayer') {
+        this.collectionMounted.set(false);
+        this.chromeRegions.forceSync();
+      } else if (path !== '/loading') {
+        this.chromeRegions.forceSync();
+        animateDyadEntrance(this.overlayRouteLayerRef, 'screen', {
+          duration: DYAD_MOTION_DURATION.normal,
+          fromY: 8,
+          deferFrame: true,
+        });
+      }
+    };
+
+    applyRoute(this.router.url);
+    this.subs.add(
+      this.router.events.subscribe((ev) => {
+        if (ev instanceof NavigationEnd) {
+          applyRoute(ev.urlAfterRedirects || ev.url);
+        }
+      }),
+    );
   }
 
   ngOnDestroy(): void {

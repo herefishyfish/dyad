@@ -154,6 +154,7 @@ const TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string }> = [
               >
                 <div
                   class="dp-album-cover"
+                  [class.dp-album-cover-square]="showSquareImages()"
                   [style.width.px]="albumCoverSize()"
                   [style.height.px]="albumCoverSize()"
                 >
@@ -264,6 +265,7 @@ const TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string }> = [
             <ng-template let-track let-index="index">
               <div
                 class="dp-track-row"
+                [class.dp-track-row-playing]="isPlayingTrack(track)"
                 [class.dp-track-row-selected]="trackSelection.isSelected(track.id)"
                 (pointerdown)="onTrackPointerDown($event, track, index)"
                 (pointerup)="onTrackPointerUp($event, track, index)"
@@ -313,10 +315,17 @@ export class CollectionAlbumsComponent {
   readonly trackOrder = signal<TrackOrder>('byAlbum');
   readonly zoomVisible = signal<boolean>(false);
 
+  private readonly rightPanePct = computed(() =>
+    Math.max(22, Math.min(60, this.settings.settings().albumsRightPaneWidthPercent || 30)),
+  );
+  private readonly sortPrefixes = computed(() => this.settings.settings().sortPrefixes);
+
   readonly paneSizes = computed<number[]>(() => {
-    const right = Math.max(22, Math.min(60, this.settings.settings().albumsRightPaneWidthPercent || 30));
+    const right = this.rightPanePct();
     return [100 - right, right];
   });
+
+  readonly showSquareImages = computed(() => this.settings.settings().showSquareImages);
 
   readonly albumCoverSize = computed(() => Math.max(80, Math.min(240, this.settings.settings().albumCoverSize || 130)));
   readonly albumCardWidth = computed(() => this.albumCoverSize() + 12);
@@ -334,7 +343,7 @@ export class CollectionAlbumsComponent {
   );
 
   readonly availableAlbumHeaders = computed<string[]>(() => {
-    const prefixes = this.settings.settings().sortPrefixes;
+    const prefixes = this.sortPrefixes();
     const set = new Set<string>();
     for (const album of this.albums()) {
       const target = this.albumOrder() === 'byAlbumArtist' ? album.albumArtists[0] ?? album.albumTitle : album.albumTitle;
@@ -371,6 +380,12 @@ export class CollectionAlbumsComponent {
     const found = TRACK_ORDERS.find((o) => o.value === this.trackOrder());
     return this.translator.get(found?.labelKey ?? 'by-album');
   });
+  private readonly playingTrackId = computed<number | null>(
+    () => this.playback.state().currentTrack?.id ?? null,
+  );
+  private readonly playingTrackPath = computed<string>(
+    () => this.playback.state().currentTrack?.path ?? '',
+  );
   readonly isAudioPlaying = computed(() => {
     const state = this.playback.state();
     return state.isPlaying && state.canPause;
@@ -567,8 +582,9 @@ export class CollectionAlbumsComponent {
   }
 
   isPlayingTrack(track: TrackModel): boolean {
-    const current = this.playback.state().currentTrack;
-    return current !== undefined && (current.id === track.id || current.path === track.path);
+    const id = this.playingTrackId();
+    const path = this.playingTrackPath();
+    return (id !== null && id === track.id) || (path !== '' && path === track.path);
   }
 
   onLoveChange(track: TrackModel, love: number): void {

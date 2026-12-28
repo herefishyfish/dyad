@@ -185,9 +185,9 @@ import { DpWindowDragRegionDirective } from '../chrome/window-drag-region.direct
         flex-shrink: 0;
         padding: 0 8;
         gap: 10;
-        background-color: var(--theme-header-background);
+        background-color: var(--dp-surface-2);
         border-bottom-width: 1;
-        border-bottom-color: var(--theme-header-separator);
+        border-bottom-color: var(--dp-border-subtle);
       }
 
       .dp-hl-back-btn {
@@ -301,13 +301,16 @@ import { DpWindowDragRegionDirective } from '../chrome/window-drag-region.direct
         justify-content: center;
         width: 100%;
         height: 100%;
-        background-color: var(--theme-album-cover-background);
+        border-width: 1;
+        border-color: var(--dp-border-default);
+        background-color: var(--dp-surface-3);
         overflow: hidden;
       }
 
       .dp-hl-cover-img {
         width: 100%;
         height: 100%;
+        object-fit: cover;
       }
 
       .dp-hl-badge {
@@ -319,8 +322,10 @@ import { DpWindowDragRegionDirective } from '../chrome/window-drag-region.direct
         align-items: center;
         gap: 6;
         padding: 3 8;
-        border-radius: 10;
-        background-color: rgba(0, 0, 0, 0.72);
+        border-radius: 999;
+        background-color: var(--dp-scrim-strong);
+        border-width: 1;
+        border-color: var(--dp-border-subtle);
       }
 
       .dp-hl-badge-rank {

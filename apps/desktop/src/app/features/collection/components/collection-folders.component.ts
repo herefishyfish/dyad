@@ -192,6 +192,7 @@ function getBaseName(p: string): string {
             <ng-template let-track let-index="index">
               <div
                 class="dp-track-row"
+                [class.dp-track-row-playing]="isPlayingTrack(track)"
                 [class.dp-track-row-selected]="trackSelection.isSelected(track.id)"
                 (pointerdown)="onTrackPointerDown($event, track, index)"
                 (pointerup)="onTrackPointerUp($event, track, index)"
@@ -243,8 +244,12 @@ export class CollectionFoldersComponent {
   readonly diskSubdirectories = signal<string[]>([]);
   readonly trackOrder = signal<TrackOrder>('byTrackTitleAscending');
 
+  private readonly leftPanePct = computed(() =>
+    Math.max(18, Math.min(55, this.settings.settings().foldersLeftPaneWidthPercent || 30)),
+  );
+
   readonly paneSizes = computed<number[]>(() => {
-    const left = Math.max(18, Math.min(55, this.settings.settings().foldersLeftPaneWidthPercent || 30));
+    const left = this.leftPanePct();
     return [left, 100 - left];
   });
 
@@ -368,6 +373,12 @@ export class CollectionFoldersComponent {
     const found = FOLDER_TRACK_ORDERS.find((o) => o.value === this.trackOrder());
     return this.translator.get(found?.labelKey ?? 'by-track-title-ascending');
   });
+  private readonly playingTrackId = computed<number | null>(
+    () => this.playback.state().currentTrack?.id ?? null,
+  );
+  private readonly playingTrackPath = computed<string>(
+    () => this.playback.state().currentTrack?.path ?? '',
+  );
   readonly isAudioPlaying = computed(() => {
     const state = this.playback.state();
     return state.isPlaying && state.canPause;
@@ -498,8 +509,9 @@ export class CollectionFoldersComponent {
   }
 
   isPlayingTrack(track: TrackModel): boolean {
-    const current = this.playback.state().currentTrack;
-    return current !== undefined && (current.id === track.id || current.path === track.path);
+    const id = this.playingTrackId();
+    const path = this.playingTrackPath();
+    return (id !== null && id === track.id) || (path !== '' && path === track.path);
   }
 
   onLoveChange(track: TrackModel, love: number): void {

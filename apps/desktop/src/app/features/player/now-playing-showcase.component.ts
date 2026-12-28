@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   NO_ERRORS_SCHEMA,
+  ViewChild,
   ViewEncapsulation,
   computed,
   effect,
@@ -17,6 +19,8 @@ import {
   DpIconComponent,
   DpLoveComponent,
   DpLoveState,
+  animateDyadCrossfade,
+  animateDyadEntrance,
 } from '@dyad/ui';
 import { PlayerActionsService } from './player-actions.service';
 import { PlayerMediaHelperService } from './player-media-helper.service';
@@ -35,21 +39,20 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
   template: `
     <div class="dp-nps-root">
       @if (currentTrack(); as track) {
-        <div class="dp-nps-stage">
-          <!-- Large Album Cover -->
+        <div #showcaseStage class="dp-nps-stage">
+          <!-- Large Framed Album Cover -->
           <div
             class="dp-btn dp-nps-cover-wrap"
-            [style.borderRadius.px]="coverRadius()"
+            [class.dp-nps-cover-square]="settingsState().showSquareImages"
             (tap)="openCoverOverlay()"
           >
             @if (coverArtPath()) {
               <img
                 class="dp-nps-cover-img"
                 [src]="coverArtPath()"
-                [style.borderRadius.px]="coverRadius()"
               />
             } @else {
-              <div class="dp-nps-cover-placeholder" [style.borderRadius.px]="coverRadius()">
+              <div class="dp-nps-cover-placeholder">
                 <dp-icon name="las la-music" [size]="72" [color]="secondaryTextColor()" />
               </div>
             }
@@ -58,7 +61,9 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
           <!-- Track Details -->
           <div class="dp-nps-info">
             @if (settingsState().showYearOnNowPlayingPage && track.year > 0) {
-              <span class="dp-nps-year">{{ track.year }}</span>
+              <div class="dp-nps-year-pill">
+                <span class="dp-nps-year">{{ track.year }}</span>
+              </div>
             }
 
             <span class="dp-nps-title">{{ track.title || t('unknown-title', 'Unknown title') }}</span>
@@ -92,11 +97,11 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
       <!-- Fullscreen Cover Art Zoom Overlay -->
       @if (coverOverlayOpen() && coverArtPath()) {
         <div class="dp-nps-overlay" (tap)="closeCoverOverlay()">
-          <div class="dp-nps-overlay-frame" (tap)="stopPropagation($event)">
+          <div #overlayFrame class="dp-nps-overlay-frame" (tap)="stopPropagation($event)">
             <img
               class="dp-nps-overlay-img"
+              [class.dp-nps-cover-square]="settingsState().showSquareImages"
               [src]="coverArtPath()"
-              [style.borderRadius.px]="settingsState().showSquareImages ? 0 : 14"
             />
           </div>
         </div>
@@ -129,55 +134,80 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
       .dp-nps-stage {
         display: flex;
         flex-direction: row;
-        align-items: flex-end;
+        align-items: center;
         justify-content: center;
-        max-width: 920;
+        max-width: 940;
         width: 100%;
-        gap: 32;
+        gap: 40;
       }
 
       .dp-nps-cover-wrap {
-        width: 260;
-        height: 260;
+        width: 276;
+        height: 276;
+        border-radius: 12;
+        border-width: 1;
+        border-color: var(--dp-border-strong);
         flex-shrink: 0;
-        background-color: var(--theme-album-cover-background);
+        background-color: var(--dp-surface-3);
         overflow: hidden;
       }
 
+      .dp-nps-cover-wrap:hover {
+        border-color: var(--dp-border-accent);
+      }
+
+      .dp-nps-cover-square {
+        border-radius: 0;
+      }
+
       .dp-nps-cover-img {
-        width: 260;
-        height: 260;
+        width: 276;
+        height: 276;
+        object-fit: cover;
       }
 
       .dp-nps-cover-placeholder {
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 260;
-        height: 260;
-        background-color: var(--theme-album-cover-background);
+        width: 276;
+        height: 276;
+        background-color: var(--dp-surface-3);
       }
 
       .dp-nps-info {
         display: flex;
         flex-direction: column;
-        justify-content: flex-end;
+        justify-content: center;
+        align-items: flex-start;
         flex-grow: 1;
         min-width: 0;
-        gap: 6;
-        padding-bottom: 6;
+        gap: 8;
+      }
+
+      .dp-nps-year-pill {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        padding: 3 10;
+        border-radius: 999;
+        background-color: var(--dp-accent-soft);
+        border-width: 1;
+        border-color: var(--dp-border-accent);
       }
 
       .dp-nps-year {
-        font-size: 14;
-        font-weight: 600;
+        font-size: 11;
+        font-weight: 700;
+        letter-spacing: 0.04em;
         color: var(--theme-accent-color);
       }
 
       .dp-nps-title {
-        font-size: 32;
-        font-weight: 300;
-        color: var(--theme-primary-text);
+        font-size: 30;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: var(--dp-text-primary);
       }
 
       .dp-nps-artists-row {
@@ -189,25 +219,25 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
       }
 
       .dp-nps-artist-chip {
-        padding: 2 4;
-        border-radius: 4;
+        padding: 3 6;
+        margin-left: -6;
+        border-radius: 6;
         background-color: transparent;
       }
 
       .dp-nps-artist-chip:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-nps-artist-text {
         font-size: 18;
-        font-weight: 400;
-        color: var(--theme-secondary-text);
+        font-weight: 500;
+        color: var(--dp-text-secondary);
       }
 
       .dp-nps-album {
         font-size: 14;
-        color: var(--theme-secondary-text);
-        margin-top: 2;
+        color: var(--dp-text-muted);
       }
 
       .dp-nps-feedback {
@@ -215,7 +245,7 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
         flex-direction: row;
         align-items: center;
         gap: 14;
-        margin-top: 12;
+        margin-top: 8;
       }
 
       .dp-nps-overlay {
@@ -227,7 +257,7 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
         display: flex;
         align-items: center;
         justify-content: center;
-        background-color: rgba(0, 0, 0, 0.82);
+        background-color: var(--dp-scrim-strong);
         z-index: 950;
       }
 
@@ -241,13 +271,21 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
       .dp-nps-overlay-img {
         width: 440;
         height: 440;
+        border-radius: 14;
+        border-width: 1;
+        border-color: var(--dp-border-strong);
+        object-fit: cover;
       }
     `,
   ],
 })
 export class NowPlayingShowcaseComponent {
+  @ViewChild('showcaseStage') showcaseStageRef?: ElementRef<unknown>;
+  @ViewChild('overlayFrame') overlayFrameRef?: ElementRef<unknown>;
+
   readonly coverOverlayOpen = signal<boolean>(false);
   private readonly loveSignal = signal<number>(0);
+  private lastTrackPath = '';
 
   readonly settingsState = computed(() => this.settings.settings());
   readonly currentTrack = computed(() => this.playbackService.state().currentTrack);
@@ -287,6 +325,17 @@ export class NowPlayingShowcaseComponent {
       const track = this.currentTrack();
       this.loveSignal.set(track?.love ?? 0);
       this.coverOverlayOpen.set(false);
+      const nextPath = track?.path ?? '';
+      if (this.lastTrackPath && nextPath && nextPath !== this.lastTrackPath) {
+        animateDyadCrossfade(this.showcaseStageRef, { fromY: 6 });
+      }
+      this.lastTrackPath = nextPath;
+    });
+
+    effect(() => {
+      if (this.coverOverlayOpen()) {
+        animateDyadEntrance(this.overlayFrameRef, 'modal', { deferFrame: true });
+      }
     });
   }
 

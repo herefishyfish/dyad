@@ -9,111 +9,109 @@ import { DpAccentButtonComponent, DpToggleSwitchComponent, DpTransparentButtonCo
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <scroll style="flex-grow: 1; padding: 24 32;">
-      <div style="display: flex; flex-direction: column; gap: 22; max-width: 720;">
-        <!-- Last.fm -->
-        <div style="display: flex; flex-direction: column; gap: 10;">
-          <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">Last.fm</span>
-          <dp-toggle-switch
-            label="Enable Last.fm scrobbling"
-            [checked]="settings.settings().enableLastFmScrobbling"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('enableLastFmScrobbling', $event)"
-          />
+    <scroll class="dp-page-scroll">
+      <div class="dp-page-content">
+        <div class="dp-page-column">
+          <!-- Last.fm -->
+          <div class="dp-section-card">
+            <span class="dp-section-title">Last.fm</span>
+            <dp-toggle-switch
+              label="Enable Last.fm scrobbling"
+              [checked]="settings.settings().enableLastFmScrobbling"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('enableLastFmScrobbling', $event)"
+            />
 
-          <div style="display: flex; flex-direction: row; gap: 10;">
-            <div style="display: flex; flex-direction: column; gap: 4; flex-grow: 1;">
-              <span style="font-size: 12; color: var(--theme-secondary-text);">API Key (optional / from Last.fm API account)</span>
-              <input type="text" [value]="settings.settings().lastFmApiKey" (input)="onInput('lastFmApiKey', $event)" style="height: 32; padding: 0 8; border-radius: 4; background-color: var(--theme-search-box); color: var(--theme-primary-text);" />
+            <div style="display: flex; flex-direction: row; gap: 10;">
+              <div style="display: flex; flex-direction: column; gap: 5; flex-grow: 1;">
+                <span class="dp-section-subtitle">API Key (optional / from Last.fm API account)</span>
+                <input type="text" class="dp-field-input" [value]="settings.settings().lastFmApiKey" (input)="onInput('lastFmApiKey', $event)" />
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 5; flex-grow: 1;">
+                <span class="dp-section-subtitle">Shared Secret</span>
+                <input type="password" class="dp-field-input" [value]="settings.settings().lastFmSharedSecret" (input)="onInput('lastFmSharedSecret', $event)" />
+              </div>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 4; flex-grow: 1;">
-              <span style="font-size: 12; color: var(--theme-secondary-text);">Shared Secret</span>
-              <input type="password" [value]="settings.settings().lastFmSharedSecret" (input)="onInput('lastFmSharedSecret', $event)" style="height: 32; padding: 0 8; border-radius: 4; background-color: var(--theme-search-box); color: var(--theme-primary-text);" />
+
+            <div style="display: flex; flex-direction: row; gap: 10;">
+              <div style="display: flex; flex-direction: column; gap: 5; flex-grow: 1;">
+                <span class="dp-section-subtitle">Username</span>
+                <input type="text" class="dp-field-input" [value]="settings.settings().lastFmUsername" (input)="onInput('lastFmUsername', $event)" />
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 5; flex-grow: 1;">
+                <span class="dp-section-subtitle">Password</span>
+                <input type="password" class="dp-field-input" [value]="settings.settings().lastFmPassword" (input)="onInput('lastFmPassword', $event)" />
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: row; align-items: center; gap: 12;">
+              <dp-accent-button [disabled]="signingInLastFm()" (pressed)="signInLastFmAsync()">
+                {{ signingInLastFm() ? 'Signing in...' : 'Sign in' }}
+              </dp-accent-button>
+              @if (settings.settings().lastFmSessionKey) {
+                <dp-transparent-button (pressed)="signOutLastFm()">Sign out</dp-transparent-button>
+              }
+              <span
+                class="dp-type-body-sm"
+                [class.dp-text-accent]="!!settings.settings().lastFmSessionKey"
+              >
+                {{ lastFmStatus() || (settings.settings().lastFmSessionKey ? 'Signed in as ' + (settings.settings().lastFmUsername || 'Last.fm user') : 'Not signed in') }}
+              </span>
             </div>
           </div>
 
-          <div style="display: flex; flex-direction: row; gap: 10;">
-            <div style="display: flex; flex-direction: column; gap: 4; flex-grow: 1;">
-              <span style="font-size: 12; color: var(--theme-secondary-text);">Username</span>
-              <input type="text" [value]="settings.settings().lastFmUsername" (input)="onInput('lastFmUsername', $event)" style="height: 32; padding: 0 8; border-radius: 4; background-color: var(--theme-search-box); color: var(--theme-primary-text);" />
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 4; flex-grow: 1;">
-              <span style="font-size: 12; color: var(--theme-secondary-text);">Password</span>
-              <input type="password" [value]="settings.settings().lastFmPassword" (input)="onInput('lastFmPassword', $event)" style="height: 32; padding: 0 8; border-radius: 4; background-color: var(--theme-search-box); color: var(--theme-primary-text);" />
-            </div>
-          </div>
+          <!-- ListenBrainz -->
+          <div class="dp-section-card">
+            <span class="dp-section-title">ListenBrainz</span>
+            <dp-toggle-switch
+              label="Enable ListenBrainz scrobbling"
+              [checked]="settings.settings().enableListenbrainzScrobbling"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('enableListenbrainzScrobbling', $event)"
+            />
 
-          <div style="display: flex; flex-direction: row; align-items: center; gap: 12;">
-            <dp-accent-button [disabled]="signingInLastFm()" (pressed)="signInLastFmAsync()">
-              {{ signingInLastFm() ? 'Signing in...' : 'Sign in' }}
-            </dp-accent-button>
-            @if (settings.settings().lastFmSessionKey) {
-              <dp-transparent-button (pressed)="signOutLastFm()">Sign out</dp-transparent-button>
+            <div style="display: flex; flex-direction: row; align-items: flex-end; gap: 10;">
+              <div style="display: flex; flex-direction: column; gap: 5; flex-grow: 1;">
+                <span class="dp-section-subtitle">User token</span>
+                <input type="password" class="dp-field-input" [value]="settings.settings().listenbrainzToken" (input)="onInput('listenbrainzToken', $event)" />
+              </div>
+              <dp-accent-button [disabled]="validatingLb()" (pressed)="validateListenBrainzAsync()">
+                {{ validatingLb() ? 'Validating...' : 'Validate token' }}
+              </dp-accent-button>
+            </div>
+
+            @if (settings.settings().listenbrainzUsername) {
+              <span class="dp-type-body-sm dp-text-accent">
+                Connected as: {{ settings.settings().listenbrainzUsername }}
+              </span>
             }
-            <span
-              style="font-size: 12;"
-              [style.color]="settings.settings().lastFmSessionKey ? 'var(--theme-accent-color)' : 'var(--theme-secondary-text)'"
-            >
-              {{ lastFmStatus() || (settings.settings().lastFmSessionKey ? 'Signed in as ' + (settings.settings().lastFmUsername || 'Last.fm user') : 'Not signed in') }}
-            </span>
-          </div>
-        </div>
-
-        <div style="height: 1; background-color: var(--theme-settings-separators);"></div>
-
-        <!-- ListenBrainz -->
-        <div style="display: flex; flex-direction: column; gap: 10;">
-          <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">ListenBrainz</span>
-          <dp-toggle-switch
-            label="Enable ListenBrainz scrobbling"
-            [checked]="settings.settings().enableListenbrainzScrobbling"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('enableListenbrainzScrobbling', $event)"
-          />
-
-          <div style="display: flex; flex-direction: row; align-items: flex-end; gap: 10;">
-            <div style="display: flex; flex-direction: column; gap: 4; flex-grow: 1;">
-              <span style="font-size: 12; color: var(--theme-secondary-text);">User token</span>
-              <input type="password" [value]="settings.settings().listenbrainzToken" (input)="onInput('listenbrainzToken', $event)" style="height: 32; padding: 0 8; border-radius: 4; background-color: var(--theme-search-box); color: var(--theme-primary-text);" />
-            </div>
-            <dp-accent-button [disabled]="validatingLb()" (pressed)="validateListenBrainzAsync()">
-              {{ validatingLb() ? 'Validating...' : 'Validate token' }}
-            </dp-accent-button>
+            @if (lbStatus()) {
+              <span class="dp-section-subtitle">{{ lbStatus() }}</span>
+            }
           </div>
 
-          @if (settings.settings().listenbrainzUsername) {
-            <span style="font-size: 12; color: var(--theme-accent-color);">
-              Connected as: {{ settings.settings().listenbrainzUsername }}
-            </span>
-          }
-          @if (lbStatus()) {
-            <span style="font-size: 12; color: var(--theme-secondary-text);">{{ lbStatus() }}</span>
-          }
-        </div>
-
-        <div style="height: 1; background-color: var(--theme-settings-separators);"></div>
-
-        <!-- Discord, Lyrics & Artist Information -->
-        <div style="display: flex; flex-direction: column; gap: 10;">
-          <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">Rich Presence, Lyrics & Artist Info</span>
-          <dp-toggle-switch
-            label="Enable Discord Rich Presence"
-            [checked]="settings.settings().enableDiscordRichPresence"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('enableDiscordRichPresence', $event)"
-          />
-          <dp-toggle-switch
-            label="Download lyrics online (LRCLIB / ChartLyrics)"
-            [checked]="settings.settings().downloadLyricsOnline"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('downloadLyricsOnline', $event)"
-          />
-          <dp-toggle-switch
-            label="Download artist biographies & similar artists from Last.fm"
-            [checked]="settings.settings().downloadArtistInformationFromLastFm"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('downloadArtistInformationFromLastFm', $event)"
-          />
+          <!-- Discord, Lyrics & Artist Information -->
+          <div class="dp-section-card">
+            <span class="dp-section-title">Rich Presence, Lyrics & Artist Info</span>
+            <dp-toggle-switch
+              label="Enable Discord Rich Presence"
+              [checked]="settings.settings().enableDiscordRichPresence"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('enableDiscordRichPresence', $event)"
+            />
+            <dp-toggle-switch
+              label="Download lyrics online (LRCLIB / ChartLyrics)"
+              [checked]="settings.settings().downloadLyricsOnline"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('downloadLyricsOnline', $event)"
+            />
+            <dp-toggle-switch
+              label="Download artist biographies & similar artists from Last.fm"
+              [checked]="settings.settings().downloadArtistInformationFromLastFm"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('downloadArtistInformationFromLastFm', $event)"
+            />
+          </div>
         </div>
       </div>
     </scroll>

@@ -254,6 +254,7 @@ const PLAYLIST_TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string
                 >
                   <div
                     class="dp-album-cover"
+                    [class.dp-album-cover-square]="showSquareImages()"
                     [style.width.px]="playlistCoverSize()"
                     [style.height.px]="playlistCoverSize()"
                   >
@@ -314,6 +315,7 @@ const PLAYLIST_TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string
             <ng-template let-track let-index="index">
               <div
                 class="dp-track-row"
+                [class.dp-track-row-playing]="isPlayingTrack(track)"
                 [class.dp-track-row-selected]="trackSelection.isSelected(index)"
                 (pointerdown)="onTrackPointerDown($event, track, index)"
                 (pointermove)="onTrackPointerMove($event, index)"
@@ -407,13 +409,21 @@ export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
   private dragStartY = 0;
   private dragPointerId: number | undefined;
 
+  private readonly leftPanePct = computed(() =>
+    Math.max(15, Math.min(45, this.settings.settings().playlistsLeftPaneWidthPercent || 25)),
+  );
+  private readonly rightPanePct = computed(() =>
+    Math.max(22, Math.min(50, this.settings.settings().playlistsRightPaneWidthPercent || 25)),
+  );
+
   readonly paneSizes = computed<number[]>(() => {
-    const s = this.settings.settings();
-    const left = Math.max(15, Math.min(45, s.playlistsLeftPaneWidthPercent || 25));
-    const right = Math.max(22, Math.min(50, s.playlistsRightPaneWidthPercent || 25));
+    const left = this.leftPanePct();
+    const right = this.rightPanePct();
     const middle = Math.max(22, 100 - left - right);
     return [left, middle, right];
   });
+
+  readonly showSquareImages = computed(() => this.settings.settings().showSquareImages);
 
   readonly playlistCoverSize = computed(() =>
     Math.max(80, Math.min(240, this.settings.settings().playlistCoverSize || 130)),
@@ -472,6 +482,12 @@ export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
     const found = PLAYLIST_TRACK_ORDERS.find((o) => o.value === order);
     return this.translator.get(found?.labelKey ?? 'by-album');
   });
+  private readonly playingTrackId = computed<number | null>(
+    () => this.playback.state().currentTrack?.id ?? null,
+  );
+  private readonly playingTrackPath = computed<string>(
+    () => this.playback.state().currentTrack?.path ?? '',
+  );
   readonly isAudioPlaying = computed(() => {
     const state = this.playback.state();
     return state.isPlaying && state.canPause;
@@ -921,8 +937,9 @@ export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
   }
 
   isPlayingTrack(track: TrackModel): boolean {
-    const current = this.playback.state().currentTrack;
-    return current !== undefined && (current.id === track.id || current.path === track.path);
+    const id = this.playingTrackId();
+    const path = this.playingTrackPath();
+    return (id !== null && id === track.id) || (path !== '' && path === track.path);
   }
 
   onLoveChange(track: TrackModel, love: number): void {

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Inject,
   NO_ERRORS_SCHEMA,
   OnDestroy,
@@ -20,9 +21,11 @@ import {
   TranslatorService,
 } from '@dyad/core';
 import {
+  DYAD_MOTION_DURATION,
   DpAccentButtonComponent,
   DpIconComponent,
   DpSearchBoxComponent,
+  animateDyadEntrance,
 } from '@dyad/ui';
 import { CollectionActionsService } from './collection-actions.service';
 import { CollectionDataService } from './collection-data.service';
@@ -64,7 +67,7 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
  * - Sub-menu tab bar showing all enabled tabs from SettingsService
  * - Live SearchBox bound to SearchService (+ Ctrl+F shortcut focus)
  * - Empty-library CTA ("Add music folders") when no folders/tracks are indexed
- * - Hosts the active tab component + `<dp-totals-bar>`
+ * - Hosts visited tab panels persistently with compositor fade transitions + `<dp-totals-bar>`
  * - Optional projected header controls (`[dpCollectionHeaderControls]`) & bottom playback pane (`[dpCollectionPlaybackPane]`)
  */
 @Component({
@@ -122,10 +125,12 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
       </div>
 
       <!-- Main Collection Workspace -->
-      <div class="dp-collection-body">
+      <div #collectionBody class="dp-collection-body">
         @if (!data.hasMusic()) {
           <div class="dp-collection-empty">
-            <dp-icon name="las la-music" [size]="48" [color]="'var(--theme-accent-color)'" />
+            <div class="dp-collection-empty-badge">
+              <dp-icon name="las la-music" [size]="38" [color]="'var(--theme-accent-color)'" />
+            </div>
             <span class="dp-collection-empty-title">{{ emptyLibraryTitle() }}</span>
             <span class="dp-collection-empty-subtitle">{{ emptyLibrarySubtitle() }}</span>
             <dp-accent-button (pressed)="onAddFolders()">
@@ -136,8 +141,8 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
           @if (hasVisitedTab(0)) {
             <div
               class="dp-collection-tab-panel"
-              [style.display]="activeTabIndex() === 0 ? 'flex' : 'none'"
-              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+              [class.dp-collection-tab-panel-active]="activeTabIndex() === 0"
+              [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 0"
             >
               <dp-collection-artists (totalsChange)="onTotalsChange(0, $event)" />
             </div>
@@ -145,8 +150,8 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
           @if (hasVisitedTab(1)) {
             <div
               class="dp-collection-tab-panel"
-              [style.display]="activeTabIndex() === 1 ? 'flex' : 'none'"
-              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+              [class.dp-collection-tab-panel-active]="activeTabIndex() === 1"
+              [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 1"
             >
               <dp-collection-genres (totalsChange)="onTotalsChange(1, $event)" />
             </div>
@@ -154,8 +159,8 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
           @if (hasVisitedTab(2)) {
             <div
               class="dp-collection-tab-panel"
-              [style.display]="activeTabIndex() === 2 ? 'flex' : 'none'"
-              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+              [class.dp-collection-tab-panel-active]="activeTabIndex() === 2"
+              [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 2"
             >
               <dp-collection-albums (totalsChange)="onTotalsChange(2, $event)" />
             </div>
@@ -163,8 +168,8 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
           @if (hasVisitedTab(3)) {
             <div
               class="dp-collection-tab-panel"
-              [style.display]="activeTabIndex() === 3 ? 'flex' : 'none'"
-              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+              [class.dp-collection-tab-panel-active]="activeTabIndex() === 3"
+              [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 3"
             >
               <dp-collection-tracks (totalsChange)="onTotalsChange(3, $event)" />
             </div>
@@ -172,8 +177,8 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
           @if (hasVisitedTab(4)) {
             <div
               class="dp-collection-tab-panel"
-              [style.display]="activeTabIndex() === 4 ? 'flex' : 'none'"
-              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+              [class.dp-collection-tab-panel-active]="activeTabIndex() === 4"
+              [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 4"
             >
               <dp-collection-playlists (totalsChange)="onTotalsChange(4, $event)" />
             </div>
@@ -181,8 +186,8 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
           @if (hasVisitedTab(5)) {
             <div
               class="dp-collection-tab-panel"
-              [style.display]="activeTabIndex() === 5 ? 'flex' : 'none'"
-              style="flex-direction: column; width: 100%; height: 100%; min-height: 0;"
+              [class.dp-collection-tab-panel-active]="activeTabIndex() === 5"
+              [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 5"
             >
               <dp-collection-folders (totalsChange)="onTotalsChange(5, $event)" />
             </div>
@@ -206,11 +211,13 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
 })
 export class CollectionComponent implements OnDestroy {
   @ViewChild('searchBox') searchBoxRef?: DpSearchBoxComponent;
+  @ViewChild('collectionBody') collectionBodyRef?: ElementRef<unknown>;
 
   private readonly subs = new Subscription();
 
   private readonly totalsByTab = signal<Record<number, CollectionTotals>>({});
   private readonly visitedTabs = signal<ReadonlySet<number>>(new Set());
+  private lastAnimatedTab = -1;
 
   readonly totals = computed<CollectionTotals>(() => {
     const active = this.activeTabIndex();
@@ -223,15 +230,31 @@ export class CollectionComponent implements OnDestroy {
     );
   });
 
-  readonly enabledTabs = computed<CollectionTabDefinition[]>(() => {
+  // Primitive bitmask so unrelated settings changes (like selectedCollectionPage) never reallocate enabledTabs
+  private readonly enabledTabsMask = computed<number>(() => {
     const s = this.settings.settings();
-    return COLLECTION_TABS.filter((tab) => s[tab.settingKey]);
+    let mask = 0;
+    for (let i = 0; i < COLLECTION_TABS.length; i++) {
+      if (s[COLLECTION_TABS[i].settingKey]) {
+        mask |= 1 << i;
+      }
+    }
+    return mask;
   });
+
+  readonly enabledTabs = computed<CollectionTabDefinition[]>(() => {
+    const mask = this.enabledTabsMask();
+    return COLLECTION_TABS.filter((_tab, i) => (mask & (1 << i)) !== 0);
+  });
+
+  private readonly selectedCollectionPage = computed<number>(
+    () => this.settings.settings().selectedCollectionPage,
+  );
 
   readonly activeTabIndex = computed<number>(() => {
     const enabled = this.enabledTabs();
     if (enabled.length === 0) return -1;
-    const saved = this.settings.settings().selectedCollectionPage;
+    const saved = this.selectedCollectionPage();
     const match = enabled.find((t) => t.index === saved);
     return match ? match.index : enabled[0].index;
   });
@@ -256,6 +279,16 @@ export class CollectionComponent implements OnDestroy {
         next.add(idx);
         this.visitedTabs.set(next);
       }
+      if (idx >= 0 && this.lastAnimatedTab >= 0 && idx !== this.lastAnimatedTab) {
+        // Compositor-only opacity glide (zero JS transform contention with virtualized lists)
+        animateDyadEntrance(this.collectionBodyRef, 'crossfade', {
+          duration: DYAD_MOTION_DURATION.fast,
+          fromOpacity: 0.72,
+          fromY: 0,
+          deferFrame: true,
+        });
+      }
+      this.lastAnimatedTab = idx;
     });
 
     if (system) {

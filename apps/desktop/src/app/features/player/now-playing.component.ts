@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Inject,
   Input,
   NO_ERRORS_SCHEMA,
   OnDestroy,
   Optional,
+  ViewChild,
   ViewEncapsulation,
   computed,
   effect,
@@ -22,8 +24,13 @@ import {
   TranslatorService,
 } from '@dyad/core';
 import {
+  DYAD_MOTION_DURATION,
+  DYAD_MOTION_EASING,
   DpIconComponent,
   DpWindowControlsComponent,
+  animateDyadCrossfade,
+  prefersReducedMotion,
+  unwrapMotionTarget,
 } from '@dyad/ui';
 import { CollectionPlaybackPaneComponent } from './collection-playback-pane.component';
 import { NowPlayingArtistInfoComponent } from './now-playing-artist-info.component';
@@ -77,8 +84,8 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
       <div class="dp-np-shell">
         <!-- Top Header -->
         <div
+          #npHeader
           class="dp-np-header"
-          [style.opacity]="controlsVisible() ? 1 : 0"
         >
           <!-- Back to Collection -->
           <div class="dp-btn dp-np-back-btn" (tap)="onNavigateBack()">
@@ -123,6 +130,7 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
           @if (!settingsState().useSystemTitleBar) {
             <dp-window-controls
               [isMaximized]="isMaximized()"
+              [highContrast]="!isLightTheme()"
               (minimizeClick)="onMinimize()"
               (maximizeRestoreClick)="onToggleMaximize()"
               (closeClick)="onClose()"
@@ -131,7 +139,7 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
         </div>
 
         <!-- Active Sub-page Content -->
-        <div class="dp-np-content">
+        <div #npContent class="dp-np-content">
           @if (!hasActiveTrack()) {
             <dp-now-playing-nothing-playing />
           } @else if (activeTab() === 'showcase') {
@@ -143,17 +151,16 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
           }
         </div>
 
-        <!-- Auto-hiding Bottom Playback Controls Bar -->
-        @if (controlsVisible()) {
-          <div class="dp-np-footer">
-            <dp-collection-playback-pane
-              [showVisualizer]="true"
-              [visualizerHeight]="42"
-              [showHighlightsButton]="true"
-              [translucent]="!isLightTheme()"
-            />
-          </div>
-        }
+        <!-- Persistent Auto-hiding Bottom Playback Controls Bar (kept mounted so stage never jumps!) -->
+        <div #npFooter class="dp-np-footer">
+          <dp-collection-playback-pane
+            [active]="controlsVisible()"
+            [showVisualizer]="true"
+            [visualizerHeight]="40"
+            [showHighlightsButton]="true"
+            [translucent]="!isLightTheme()"
+          />
+        </div>
       </div>
     </div>
   `,
@@ -186,7 +193,8 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
         left: 0;
         width: 100%;
         height: 100%;
-        opacity: 0.32;
+        object-fit: cover;
+        opacity: 0.22;
       }
 
       .dp-np-backdrop-scrim {
@@ -195,11 +203,11 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
         left: 0;
         right: 0;
         bottom: 0;
-        background-color: rgba(14, 14, 18, 0.72);
+        background-color: var(--dp-scrim-strong);
       }
 
       .dp-np-backdrop-scrim-light {
-        background-color: rgba(247, 247, 247, 0.78);
+        background-color: rgba(246, 247, 251, 0.86);
       }
 
       .dp-np-shell {
@@ -317,6 +325,10 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
   ],
 })
 export class NowPlayingComponent implements OnDestroy {
+  @ViewChild('npHeader') npHeaderRef?: ElementRef<unknown>;
+  @ViewChild('npContent') npContentRef?: ElementRef<unknown>;
+  @ViewChild('npFooter') npFooterRef?: ElementRef<unknown>;
+
   readonly subPageTabs: ReadonlyArray<{ id: NowPlayingSubPage; labelKey: string; fallback: string }> = [
     { id: 'showcase', labelKey: 'showcase', fallback: 'Showcase' },
     { id: 'lyrics', labelKey: 'lyrics', fallback: 'Lyrics' },
@@ -329,6 +341,7 @@ export class NowPlayingComponent implements OnDestroy {
 
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly subs = new Subscription();
+  private lastControlsVisible = true;
 
   @Input()
   set initialTab(tab: NowPlayingSubPage) {
@@ -385,6 +398,68 @@ export class NowPlayingComponent implements OnDestroy {
         this.scheduleAutoHide();
       }
     });
+
+    effect(() => {
+      const visible = this.controlsVisible();
+      if (visible === this.lastControlsVisible) {
+        return;
+      }
+      this.lastControlsVisible = visible;
+      this.animateChromeVisibility(visible);
+    });
+  }
+
+  private animateChromeVisibility(visible: boolean): void {
+    const targetOpacity = visible ? 1 : 0;
+    for (const ref of [this.npHeaderRef, this.npFooterRef]) {
+      const el = unwrapMotionTarget(ref) as {
+        nodeType?: number;
+        style?: { opacity?: string; pointerEvents?: string };
+        opacity?: number;
+        animate?: (...args: unknown[]) => unknown;
+      } | null;
+      if (!el) continue;
+
+      if (typeof el.nodeType === 'number') {
+        if (el.style) {
+          el.style.opacity = String(targetOpacity);
+          el.style.pointerEvents = visible ? '' : 'none';
+        }
+        if (!prefersReducedMotion() && typeof el.animate === 'function') {
+          try {
+            el.animate(
+              [{ opacity: visible ? 0 : 1 }, { opacity: targetOpacity }],
+              {
+                duration: DYAD_MOTION_DURATION.normal,
+                easing: DYAD_MOTION_EASING.smooth.css,
+                fill: 'backwards',
+              },
+            );
+          } catch {
+            // Final inline opacity is already applied above.
+          }
+        }
+        continue;
+      }
+
+      if (typeof el.animate === 'function') {
+        try {
+          void Promise.resolve(
+            el.animate({
+              opacity: targetOpacity,
+              duration: DYAD_MOTION_DURATION.normal,
+              curve: DYAD_MOTION_EASING.smooth.nsCurve,
+            }),
+          ).catch(() => {
+            el.opacity = targetOpacity;
+          });
+        } catch {
+          el.opacity = targetOpacity;
+        }
+      } else {
+        el.opacity = targetOpacity;
+      }
+    }
   }
 
   ngOnDestroy(): void {
@@ -398,7 +473,10 @@ export class NowPlayingComponent implements OnDestroy {
   }
 
   selectTab(tab: NowPlayingSubPage): void {
-    this.activeTab.set(tab);
+    if (this.activeTab() !== tab) {
+      this.activeTab.set(tab);
+      animateDyadCrossfade(this.npContentRef, { duration: DYAD_MOTION_DURATION.fast, fromY: 6 });
+    }
     this.onUserActivity();
   }
 

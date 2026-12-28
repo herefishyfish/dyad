@@ -220,13 +220,16 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
         justify-content: center;
         width: 180;
         height: 180;
-        background-color: var(--theme-album-cover-background);
+        border-width: 1;
+        border-color: var(--dp-border-default);
+        background-color: var(--dp-surface-3);
         overflow: hidden;
       }
 
       .dp-npai-portrait-img {
         width: 180;
         height: 180;
+        object-fit: cover;
       }
 
       .dp-npai-name-btn {
@@ -311,14 +314,15 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
         align-items: center;
         gap: 10;
         padding: 8 12;
-        border-radius: 8;
-        background-color: var(--theme-hovered-item-background);
+        border-radius: 10;
+        background-color: var(--dp-surface-2);
         border-width: 1;
-        border-color: var(--theme-button-border);
+        border-color: var(--dp-border-subtle);
       }
 
       .dp-npai-similar-card:hover {
-        background-color: var(--theme-selected-item-background);
+        background-color: var(--dp-hover-bg);
+        border-color: var(--dp-border-default);
       }
 
       .dp-npai-similar-thumb {
@@ -328,13 +332,16 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
         width: 40;
         height: 40;
         flex-shrink: 0;
-        background-color: var(--theme-album-cover-background);
+        border-width: 1;
+        border-color: var(--dp-border-subtle);
+        background-color: var(--dp-surface-3);
         overflow: hidden;
       }
 
       .dp-npai-similar-img {
         width: 40;
         height: 40;
+        object-fit: cover;
       }
 
       .dp-npai-similar-name {

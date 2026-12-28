@@ -115,7 +115,7 @@ const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
       <div class="dp-tracks-table-header">
         <div class="dp-track-indicator-slot"></div>
         <div
-          class="dp-btn dp-tracks-col-header dp-tracks-col-title"
+          class="dp-tracks-col-header dp-tracks-col-title"
           (tap)="sortBy('title')"
         >
           <span
@@ -129,8 +129,8 @@ const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
 
         @for (col of visibleColumns(); track col) {
           <div
-            class="dp-btn dp-tracks-col-header"
-            [class]="columnWidthClass(col)"
+            class="dp-tracks-col-header"
+            [class]="columnHeaderClass(col)"
             (tap)="sortBy(col)"
           >
             @if (col === 'duration') {
@@ -174,6 +174,7 @@ const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
           <ng-template let-track let-index="index">
             <div
               class="dp-track-row"
+              [class.dp-track-row-playing]="isPlayingTrack(track)"
               [class.dp-track-row-selected]="trackSelection.isSelected(track.id)"
               (pointerdown)="onTrackPointerDown($event, track, index)"
               (pointerup)="onTrackPointerUp($event, track, index)"
@@ -205,6 +206,7 @@ const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
                       class="dp-tracks-cell-text"
                       [class.dp-track-title-playing]="isPlayingTrack(track)"
                       [class.dp-tracks-cell-muted]="isMutedColumn(col) && !isPlayingTrack(track)"
+                      [class.dp-tracks-cell-num]="isNumericColumn(col)"
                     >{{ formatCellValue(track, col) }}</span>
                   }
                 </div>
@@ -229,23 +231,31 @@ export class CollectionTracksComponent {
     this.settings.settings().useCompactTrackListView ? 28 : 38,
   );
 
+  private readonly visibleColumnsRaw = computed<string>(
+    () => this.settings.settings().tracksPageVisibleColumns ?? '',
+  );
+  private readonly columnsOrderRaw = computed<string>(
+    () => this.settings.settings().tracksPageColumnsOrder ?? '',
+  );
+  private readonly showLoveSetting = computed<boolean>(
+    () => this.settings.settings().showLove,
+  );
+
   readonly visibleColumns = computed<TrackColumnKey[]>(() => {
-    const s = this.settings.settings();
-    const rawVisible = (s.tracksPageVisibleColumns ?? '')
+    const rawVisible = this.visibleColumnsRaw()
       .split(';')
       .map((c) => c.trim())
       .filter(Boolean);
     const visibleSet = new Set<string>(rawVisible);
 
     // Ensure love honors global showLove flag
-    if (s.showLove && !rawVisible.includes('love') && rawVisible.length > 0) {
-      // If showLove is explicitly enabled in settings, surface love column alongside visible columns
+    if (this.showLoveSetting() && !rawVisible.includes('love') && rawVisible.length > 0) {
       visibleSet.add('love');
-    } else if (!s.showLove) {
+    } else if (!this.showLoveSetting()) {
       visibleSet.delete('love');
     }
 
-    const rawOrder = (s.tracksPageColumnsOrder ?? '')
+    const rawOrder = this.columnsOrderRaw()
       .split(';')
       .map((c) => c.trim())
       .filter((c): c is TrackColumnKey => CANONICAL_COLUMNS.includes(c as TrackColumnKey));
@@ -326,6 +336,12 @@ export class CollectionTracksComponent {
   readonly sortDirectionIcon = computed(() =>
     this.sortAscending() ? 'las la-angle-up' : 'las la-angle-down',
   );
+  private readonly playingTrackId = computed<number | null>(
+    () => this.playback.state().currentTrack?.id ?? null,
+  );
+  private readonly playingTrackPath = computed<string>(
+    () => this.playback.state().currentTrack?.path ?? '',
+  );
   readonly isAudioPlaying = computed(() => {
     const state = this.playback.state();
     return state.isPlaying && state.canPause;
@@ -379,7 +395,12 @@ export class CollectionTracksComponent {
     }
   }
 
-  isMutedColumn(col: TrackColumnKey): boolean {
+  columnHeaderClass(col: TrackColumnKey): string {
+    const base = this.columnWidthClass(col);
+    return this.isNumericColumn(col) ? `${base} dp-tracks-col-header-right` : base;
+  }
+
+  isNumericColumn(col: TrackColumnKey): boolean {
     return (
       col === 'duration' ||
       col === 'number' ||
@@ -389,6 +410,10 @@ export class CollectionTracksComponent {
       col === 'dateLastPlayed' ||
       col === 'dateAdded'
     );
+  }
+
+  isMutedColumn(col: TrackColumnKey): boolean {
+    return this.isNumericColumn(col);
   }
 
   formatCellValue(track: TrackModel, col: TrackColumnKey): string {
@@ -466,8 +491,9 @@ export class CollectionTracksComponent {
   }
 
   isPlayingTrack(track: TrackModel): boolean {
-    const current = this.playback.state().currentTrack;
-    return current !== undefined && (current.id === track.id || current.path === track.path);
+    const id = this.playingTrackId();
+    const path = this.playingTrackPath();
+    return (id !== null && id === track.id) || (path !== '' && path === track.path);
   }
 
   onLoveChange(track: TrackModel, love: number): void {

@@ -80,19 +80,21 @@ import { PlayerMediaHelperService } from './player-media-helper.service';
         width: 96;
         height: 96;
         border-radius: 48;
-        border-width: 2;
-        background-color: var(--theme-album-cover-background);
+        border-width: 1;
+        border-color: var(--dp-border-accent);
+        background-color: var(--dp-surface-2);
       }
 
       .dp-np-idle-title {
-        font-size: 26;
-        font-weight: 300;
-        color: var(--theme-primary-text);
+        font-size: 24;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--dp-text-primary);
       }
 
       .dp-np-idle-subtitle {
         font-size: 13;
-        color: var(--theme-secondary-text);
+        color: var(--dp-text-secondary);
       }
 
       .dp-np-idle-actions {

@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  NO_ERRORS_SCHEMA,
+  ViewChild,
+  signal,
+} from '@angular/core';
+import { DYAD_MOTION_DURATION, animateDyadCrossfade } from '@dyad/ui';
 import { TitleBarComponent } from '../chrome/title-bar.component';
 import { AdvancedSettingsComponent } from './advanced-settings.component';
 import { AppearanceSettingsComponent } from './appearance-settings.component';
@@ -22,52 +30,55 @@ export type SettingsTabId = 'appearance' | 'behavior' | 'online' | 'shortcuts' |
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="dp-bg-main" style="display: flex; flex-direction: column; width: 100%; height: 100%;">
+    <div class="dp-page-shell">
       <dp-title-bar [showBackButton]="true" title="Settings">
         @for (tab of tabs; track tab.id) {
           <div
-            class="dp-btn"
-            style="padding: 6 12; border-radius: 4;"
-            [style.backgroundColor]="activeTab() === tab.id ? 'var(--theme-selected-item-background)' : 'transparent'"
+            class="dp-btn dp-titlebar-tab"
+            [class.dp-titlebar-tab-active]="activeTab() === tab.id"
             (tap)="selectTab(tab.id)"
           >
             <span
-              style="font-size: 13; font-weight: 600;"
-              [style.color]="activeTab() === tab.id ? 'var(--theme-selected-tab-text)' : 'var(--theme-tab-text)'"
+              class="dp-titlebar-tab-label"
+              [class.dp-titlebar-tab-label-active]="activeTab() === tab.id"
             >{{ tab.label }}</span>
           </div>
         }
       </dp-title-bar>
 
-      @if (hasVisited('appearance')) {
-        <div [style.display]="activeTab() === 'appearance' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
-          <dp-appearance-settings />
-        </div>
-      }
-      @if (hasVisited('behavior')) {
-        <div [style.display]="activeTab() === 'behavior' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
-          <dp-behavior-settings />
-        </div>
-      }
-      @if (hasVisited('online')) {
-        <div [style.display]="activeTab() === 'online' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
-          <dp-online-settings />
-        </div>
-      }
-      @if (hasVisited('shortcuts')) {
-        <div [style.display]="activeTab() === 'shortcuts' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
-          <dp-shortcut-settings />
-        </div>
-      }
-      @if (hasVisited('advanced')) {
-        <div [style.display]="activeTab() === 'advanced' ? 'flex' : 'none'" style="flex-direction: column; flex-grow: 1; min-height: 0;">
-          <dp-advanced-settings />
-        </div>
-      }
+      <div #settingsBody class="dp-tab-panel dp-layer-visible">
+        @if (hasVisited('appearance')) {
+          <div class="dp-tab-panel" [class.dp-layer-visible]="activeTab() === 'appearance'" [class.dp-layer-hidden]="activeTab() !== 'appearance'">
+            <dp-appearance-settings />
+          </div>
+        }
+        @if (hasVisited('behavior')) {
+          <div class="dp-tab-panel" [class.dp-layer-visible]="activeTab() === 'behavior'" [class.dp-layer-hidden]="activeTab() !== 'behavior'">
+            <dp-behavior-settings />
+          </div>
+        }
+        @if (hasVisited('online')) {
+          <div class="dp-tab-panel" [class.dp-layer-visible]="activeTab() === 'online'" [class.dp-layer-hidden]="activeTab() !== 'online'">
+            <dp-online-settings />
+          </div>
+        }
+        @if (hasVisited('shortcuts')) {
+          <div class="dp-tab-panel" [class.dp-layer-visible]="activeTab() === 'shortcuts'" [class.dp-layer-hidden]="activeTab() !== 'shortcuts'">
+            <dp-shortcut-settings />
+          </div>
+        }
+        @if (hasVisited('advanced')) {
+          <div class="dp-tab-panel" [class.dp-layer-visible]="activeTab() === 'advanced'" [class.dp-layer-hidden]="activeTab() !== 'advanced'">
+            <dp-advanced-settings />
+          </div>
+        }
+      </div>
     </div>
   `,
 })
 export class SettingsComponent {
+  @ViewChild('settingsBody') settingsBodyRef?: ElementRef<unknown>;
+
   readonly tabs: ReadonlyArray<{ id: SettingsTabId; label: string }> = [
     { id: 'appearance', label: 'Appearance' },
     { id: 'behavior', label: 'Behavior' },
@@ -80,12 +91,16 @@ export class SettingsComponent {
   private readonly visitedTabs = signal<ReadonlySet<SettingsTabId>>(new Set(['appearance']));
 
   selectTab(id: SettingsTabId): void {
+    if (this.activeTab() === id) {
+      return;
+    }
     if (!this.visitedTabs().has(id)) {
       const next = new Set(this.visitedTabs());
       next.add(id);
       this.visitedTabs.set(next);
     }
     this.activeTab.set(id);
+    animateDyadCrossfade(this.settingsBodyRef, { duration: DYAD_MOTION_DURATION.fast, fromY: 6 });
   }
 
   hasVisited(id: SettingsTabId): boolean {

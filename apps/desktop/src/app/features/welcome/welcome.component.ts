@@ -1,9 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Inject,
   NO_ERRORS_SCHEMA,
   Optional,
+  ViewChild,
   inject,
   signal,
 } from '@angular/core';
@@ -20,6 +22,7 @@ import {
   TranslatorService,
 } from '@dyad/core';
 import {
+  DYAD_MOTION_DURATION,
   DpAccentButtonComponent,
   DpIconButtonComponent,
   DpIconComponent,
@@ -27,6 +30,7 @@ import {
   DpStepIndicatorComponent,
   DpToggleSwitchComponent,
   DpTransparentButtonComponent,
+  animateDyadCrossfade,
 } from '@dyad/ui';
 import { TitleBarComponent } from '../chrome/title-bar.component';
 
@@ -74,32 +78,32 @@ const WELCOME_STEPS: readonly WelcomeStepId[] = [
       <dp-title-bar [showBackButton]="false" [showMainMenu]="false" [showSwitchPlayer]="false" />
 
       <div style="display: flex; flex-direction: column; flex-grow: 1; padding: 28 40; min-height: 0; align-items: center;">
-        <div style="display: flex; flex-direction: column; flex-grow: 1; width: 100%; max-width: 680; gap: 18; min-height: 0;">
+        <div #wizardStage style="display: flex; flex-direction: column; flex-grow: 1; width: 100%; max-width: 680; gap: 18; min-height: 0;">
           @switch (currentStepId()) {
             @case ('greeting') {
               <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; flex-grow: 1; gap: 16;">
-                <img [src]="brandLogoSrc" style="width: 72; height: 72; border-radius: 16;" />
-                <span class="dp-font-brand" style="font-size: 32; color: var(--theme-primary-text);">Hi!</span>
-                <span style="font-size: 16; color: var(--theme-primary-text);">Welcome to Dyad {{ appVersion }}</span>
-                <span style="font-size: 13; color: var(--theme-secondary-text);">
+                <div style="display: flex; align-items: center; justify-content: center; width: 88; height: 88; border-radius: 22; background-color: var(--dp-surface-2); border-width: 1; border-color: var(--dp-border-default);">
+                  <img [src]="brandLogoSrc" style="width: 64; height: 64; border-radius: 14;" />
+                </div>
+                <span class="dp-type-display" style="font-size: 30;">Hi!</span>
+                <span class="dp-type-title-sm">Welcome to Dyad {{ appVersion }}</span>
+                <span class="dp-section-subtitle">
                   Let's quickly set up your language, appearance, music folders, and online preferences.
                 </span>
               </div>
             }
 
             @case ('language') {
-              <span style="font-size: 22; font-weight: 600; color: var(--theme-primary-text);">Choose your language</span>
+              <span class="dp-type-title-lg">Choose your language</span>
               <scroll style="flex-grow: 1;">
                 <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 8;">
                   @for (lang of translator.languages(); track lang.code) {
                     <div
-                      class="dp-btn"
-                      style="padding: 8 12; border-radius: 6; border-width: 1; background-color: transparent;"
-                      [style.borderColor]="translator.currentLanguage().code === lang.code ? 'var(--theme-accent-color)' : 'var(--theme-button-border)'"
-                      [style.backgroundColor]="translator.currentLanguage().code === lang.code ? 'var(--theme-selected-item-background)' : 'transparent'"
+                      class="dp-btn dp-chip-btn"
+                      [class.dp-chip-btn-soft-active]="translator.currentLanguage().code === lang.code"
                       (tap)="translator.applyLanguage(lang.code)"
                     >
-                      <span style="font-size: 13; color: var(--theme-primary-text);">
+                      <span class="dp-chip-text">
                         {{ lang.localizedName }}{{ lang.showEnglishName ? ' (' + lang.englishName + ')' : '' }}
                       </span>
                     </div>
@@ -109,7 +113,7 @@ const WELCOME_STEPS: readonly WelcomeStepId[] = [
             }
 
             @case ('appearance') {
-              <span style="font-size: 22; font-weight: 600; color: var(--theme-primary-text);">Pick your look</span>
+              <span class="dp-type-title-lg">Pick your look</span>
               <div style="display: flex; flex-direction: row; gap: 20;">
                 <dp-toggle-switch
                   label="Use light theme"
@@ -126,17 +130,19 @@ const WELCOME_STEPS: readonly WelcomeStepId[] = [
                 <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
                   @for (theme of themes.themes(); track theme.name) {
                     <div
-                      class="dp-btn"
-                      style="display: flex; flex-direction: column; align-items: center; gap: 6; width: 100; padding: 10; border-radius: 6; border-width: 2; background-color: transparent;"
-                      [style.borderColor]="themes.selectedTheme().name === theme.name ? 'var(--theme-accent-color)' : 'var(--theme-button-border)'"
+                      class="dp-btn dp-theme-swatch-card"
+                      [class.dp-theme-swatch-card-active]="themes.selectedTheme().name === theme.name"
                       (tap)="themes.selectThemeByName(theme.name)"
                     >
-                      <div style="display: flex; flex-direction: row; width: 64; height: 26; border-radius: 4; overflow: hidden;">
-                        <div style="flex-grow: 1; height: 26;" [style.backgroundColor]="theme.coreColors.primaryColor"></div>
-                        <div style="flex-grow: 1; height: 26;" [style.backgroundColor]="theme.coreColors.accentColor"></div>
-                        <div style="flex-grow: 1; height: 26;" [style.backgroundColor]="theme.coreColors.secondaryColor"></div>
+                      <div class="dp-theme-swatch-bar">
+                        <div style="flex-grow: 1; height: 22;" [style.backgroundColor]="theme.coreColors.primaryColor"></div>
+                        <div style="flex-grow: 1; height: 22;" [style.backgroundColor]="theme.coreColors.accentColor"></div>
+                        <div style="flex-grow: 1; height: 22;" [style.backgroundColor]="theme.coreColors.secondaryColor"></div>
                       </div>
-                      <span style="font-size: 12; color: var(--theme-primary-text);">{{ theme.name }}</span>
+                      <span
+                        class="dp-theme-swatch-name"
+                        [class.dp-theme-swatch-name-active]="themes.selectedTheme().name === theme.name"
+                      >{{ theme.name }}</span>
                     </div>
                   }
                 </div>
@@ -237,6 +243,8 @@ const WELCOME_STEPS: readonly WelcomeStepId[] = [
   `,
 })
 export class WelcomeComponent {
+  @ViewChild('wizardStage') wizardStageRef?: ElementRef<unknown>;
+
   readonly settings = inject(SettingsService);
   readonly themes = inject(ThemeTokenService);
   readonly translator = inject(TranslatorService);
@@ -263,11 +271,21 @@ export class WelcomeComponent {
   }
 
   previousStep(): void {
-    this.stepIndex.update((i) => Math.max(0, i - 1));
+    const prev = this.stepIndex();
+    const next = Math.max(0, prev - 1);
+    if (next !== prev) {
+      this.stepIndex.set(next);
+      animateDyadCrossfade(this.wizardStageRef, { duration: DYAD_MOTION_DURATION.fast, fromY: 6 });
+    }
   }
 
   nextStep(): void {
-    this.stepIndex.update((i) => Math.min(this.steps.length - 1, i + 1));
+    const prev = this.stepIndex();
+    const next = Math.min(this.steps.length - 1, prev + 1);
+    if (next !== prev) {
+      this.stepIndex.set(next);
+      animateDyadCrossfade(this.wizardStageRef, { duration: DYAD_MOTION_DURATION.fast, fromY: 6 });
+    }
   }
 
   async addFolderAsync(): Promise<void> {

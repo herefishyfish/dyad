@@ -189,13 +189,17 @@ interface DisplayedSyncedLine {
         justify-content: center;
         width: 196;
         height: 196;
-        background-color: var(--theme-album-cover-background);
+        border-radius: 10;
+        border-width: 1;
+        border-color: var(--dp-border-default);
+        background-color: var(--dp-surface-3);
         overflow: hidden;
       }
 
       .dp-npl-cover-img {
         width: 196;
         height: 196;
+        object-fit: cover;
       }
 
       .dp-npl-track-meta {
@@ -288,23 +292,28 @@ interface DisplayedSyncedLine {
         width: 100%;
         gap: 12;
         padding: 8 12;
-        border-radius: 6;
+        border-radius: 8;
+        border-width: 1;
+        border-color: transparent;
         background-color: transparent;
       }
 
       .dp-npl-synced-row:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-npl-synced-row-active {
-        background-color: var(--theme-selected-item-background);
+        background-color: var(--dp-accent-soft);
+        border-color: var(--dp-border-accent);
       }
 
       .dp-npl-synced-time {
-        width: 44;
+        width: 46;
         flex-shrink: 0;
         font-size: 11;
-        color: var(--theme-secondary-text);
+        font-weight: 500;
+        color: var(--dp-text-muted);
+        text-align: right;
       }
 
       .dp-npl-synced-text {

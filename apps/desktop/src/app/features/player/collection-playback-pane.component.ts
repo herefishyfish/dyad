@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Inject,
   Input,
   NO_ERRORS_SCHEMA,
   OnDestroy,
   Optional,
+  ViewChild,
   ViewEncapsulation,
   computed,
   effect,
@@ -31,6 +33,8 @@ import {
   DpVisualizerComponent,
   DpWaveProgressComponent,
   VisualizerStyle,
+  animateDyadEntrance,
+  animateDyadPress,
 } from '@dyad/ui';
 import { PlayerActionsService } from './player-actions.service';
 import { PlayerMediaHelperService } from './player-media-helper.service';
@@ -99,17 +103,16 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         <div class="dp-cpp-left">
           <div
             class="dp-btn dp-cpp-cover"
-            [style.borderRadius.px]="settingsState().showSquareImages ? 0 : 4"
+            [class.dp-cpp-cover-square]="settingsState().showSquareImages"
             (tap)="onOpenNowPlaying()"
           >
             @if (coverArtPath()) {
               <img
                 class="dp-cpp-cover-img"
                 [src]="coverArtPath()"
-                [style.borderRadius.px]="settingsState().showSquareImages ? 0 : 4"
               />
             } @else {
-              <dp-icon name="las la-music" [size]="22" [color]="secondaryTextColor()" />
+              <dp-icon name="las la-music" [size]="20" [color]="secondaryTextColor()" />
             }
           </div>
 
@@ -156,6 +159,7 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
             <!-- Play / Pause Accent Circle -->
             <div
+              #playBtn
               class="dp-btn dp-cpp-play-btn"
               [style.backgroundColor]="accentColor()"
               (tap)="onTogglePlayPause()"
@@ -198,7 +202,9 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
           <!-- Elapsed / Remaining & Total Time -->
           <div class="dp-btn dp-cpp-time-btn" (tap)="toggleTimeDisplayMode()">
-            <span class="dp-cpp-time-text">{{ formattedPrimaryTime() }} / {{ formattedTotalTime() }}</span>
+            <span class="dp-cpp-time-text dp-timer">{{ formattedPrimaryTime() }}</span>
+            <span class="dp-cpp-time-sep">/</span>
+            <span class="dp-cpp-time-text dp-cpp-time-total dp-timer">{{ formattedTotalTime() }}</span>
           </div>
         </div>
 
@@ -278,7 +284,7 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
       <!-- Playback Speed Popover -->
       @if (speedPopoverOpen()) {
         <div class="dp-cpp-speed-backdrop" (tap)="closeSpeedPopover()">
-          <div class="dp-cpp-speed-popover" (tap)="stopPropagation($event)">
+          <div #speedPopover class="dp-cpp-speed-popover" (tap)="stopPropagation($event)">
             <div class="dp-cpp-speed-header">
               <span class="dp-cpp-speed-title">{{ t('playback-speed', 'Playback speed') }}</span>
               <span class="dp-cpp-speed-val" [style.color]="accentColor()">
@@ -343,18 +349,19 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         flex-direction: column;
         width: 100%;
         flex-shrink: 0;
-        background-color: var(--theme-footer-background);
+        background-color: var(--dp-surface-2);
         border-top-width: 1;
-        border-top-color: var(--theme-pane-separators);
+        border-top-color: var(--dp-border-subtle);
       }
 
       .dp-cpp-translucent {
-        background-color: rgba(18, 18, 18, 0.76);
+        background-color: var(--dp-scrim-strong);
+        border-top-color: var(--dp-border-default);
       }
 
       .dp-cpp-visualizer-wrap {
         width: 100%;
-        padding: 4 12 0 12;
+        padding: 4 14 0 14;
         flex-shrink: 0;
       }
 
@@ -370,9 +377,9 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         align-items: center;
         justify-content: space-between;
         width: 100%;
-        height: 72;
+        height: 70;
         padding: 0 16;
-        gap: 12;
+        gap: 14;
         flex-shrink: 0;
       }
 
@@ -387,16 +394,28 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
       }
 
       .dp-cpp-cover {
-        width: 54;
-        height: 54;
+        width: 50;
+        height: 50;
+        border-radius: 7;
+        border-width: 1;
+        border-color: var(--dp-border-default);
         flex-shrink: 0;
-        background-color: var(--theme-album-cover-background);
+        background-color: var(--dp-surface-3);
         overflow: hidden;
       }
 
+      .dp-cpp-cover:hover {
+        border-color: var(--dp-border-accent);
+      }
+
+      .dp-cpp-cover-square {
+        border-radius: 0;
+      }
+
       .dp-cpp-cover-img {
-        width: 54;
-        height: 54;
+        width: 50;
+        height: 50;
+        object-fit: cover;
       }
 
       .dp-cpp-track-meta {
@@ -419,12 +438,18 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
       .dp-cpp-title {
         font-size: 13;
         font-weight: 600;
-        color: var(--theme-primary-text);
+        color: var(--dp-text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .dp-cpp-artist {
         font-size: 12;
-        color: var(--theme-secondary-text);
+        color: var(--dp-text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .dp-cpp-feedback-row {
@@ -441,7 +466,7 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        gap: 2;
+        gap: 3;
       }
 
       .dp-cpp-transport {
@@ -456,16 +481,19 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         width: 32;
         height: 32;
         border-radius: 16;
+        border-width: 1;
+        border-color: transparent;
         background-color: transparent;
-        color: var(--theme-primary-text);
+        color: var(--dp-text-primary);
       }
 
       .dp-cpp-ctrl-btn:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-cpp-ctrl-btn-active {
-        background-color: var(--theme-selected-item-background);
+        background-color: var(--dp-accent-soft);
+        border-color: var(--dp-border-accent);
       }
 
       .dp-cpp-play-btn {
@@ -473,6 +501,10 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         height: 40;
         border-radius: 20;
         background-color: var(--theme-accent-color);
+      }
+
+      .dp-cpp-play-btn:hover {
+        opacity: 0.92;
       }
 
       .dp-cpp-loop-btn {
@@ -488,18 +520,35 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
       }
 
       .dp-cpp-time-btn {
-        padding: 1 6;
-        border-radius: 4;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 4;
+        padding: 1 8;
+        border-radius: 5;
         background-color: transparent;
       }
 
       .dp-cpp-time-btn:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-cpp-time-text {
+        min-width: 36;
         font-size: 11;
-        color: var(--theme-secondary-text);
+        font-weight: 500;
+        color: var(--dp-text-muted);
+      }
+
+      .dp-cpp-time-total {
+        text-align: left;
+      }
+
+      .dp-cpp-time-sep {
+        font-size: 10;
+        color: var(--dp-text-muted);
+        opacity: 0.6;
       }
 
       .dp-cpp-right {
@@ -515,19 +564,21 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
       .dp-cpp-speed-trigger {
         height: 28;
-        padding: 0 8;
+        padding: 0 9;
         border-radius: 6;
+        border-width: 1;
+        border-color: transparent;
         background-color: transparent;
       }
 
       .dp-cpp-speed-trigger:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-cpp-speed-label {
         font-size: 12;
         font-weight: 600;
-        color: var(--theme-primary-text);
+        color: var(--dp-text-primary);
       }
 
       .dp-cpp-volume-group {
@@ -539,7 +590,7 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
       }
 
       .dp-cpp-volume-slider {
-        width: 84;
+        width: 88;
         flex-shrink: 0;
       }
 
@@ -557,15 +608,15 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         position: absolute;
         right: 120;
         bottom: 84;
-        width: 268;
+        width: 272;
         display: flex;
         flex-direction: column;
         gap: 10;
-        padding: 14;
-        border-radius: 8;
-        background-color: var(--theme-dialog-background);
+        padding: 14 16;
+        border-radius: 10;
+        background-color: var(--dp-surface-overlay);
         border-width: 1;
-        border-color: var(--theme-context-menu-separators);
+        border-color: var(--dp-border-default);
       }
 
       .dp-cpp-speed-header {
@@ -578,7 +629,7 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
       .dp-cpp-speed-title {
         font-size: 13;
         font-weight: 600;
-        color: var(--theme-primary-text);
+        color: var(--dp-text-primary);
       }
 
       .dp-cpp-speed-val {
@@ -598,13 +649,15 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         width: 26;
         height: 26;
         border-radius: 13;
-        background-color: var(--theme-secondary-button-background);
+        background-color: var(--dp-surface-3);
+        border-width: 1;
+        border-color: var(--dp-border-subtle);
       }
 
       .dp-cpp-speed-step-glyph {
         font-size: 15;
         font-weight: 700;
-        color: var(--theme-secondary-button-text);
+        color: var(--dp-text-primary);
       }
 
       .dp-cpp-speed-slider-wrap {
@@ -619,34 +672,39 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
       }
 
       .dp-cpp-speed-preset {
-        padding: 4 8;
-        border-radius: 4;
+        padding: 4 9;
+        border-radius: 6;
         border-width: 1;
-        border-color: var(--theme-button-border);
-        background-color: transparent;
+        border-color: var(--dp-border-default);
+        background-color: var(--dp-surface-2);
       }
 
       .dp-cpp-speed-preset:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-cpp-speed-preset-active {
-        background-color: var(--theme-selected-item-background);
+        background-color: var(--dp-accent-soft);
+        border-color: var(--dp-border-accent);
       }
 
       .dp-cpp-speed-preset-text {
         font-size: 11;
         font-weight: 600;
-        color: var(--theme-primary-text);
+        color: var(--dp-text-primary);
       }
     `,
   ],
 })
 export class CollectionPlaybackPaneComponent implements OnDestroy {
+  @ViewChild('playBtn') playBtnRef?: ElementRef<unknown>;
+  @ViewChild('speedPopover') speedPopoverRef?: ElementRef<unknown>;
+
   readonly loopModeNone = LoopMode.None;
   readonly loopModeOne = LoopMode.One;
   readonly speedPresets = SPEED_PRESETS;
 
+  readonly activeSignal = signal<boolean>(true);
   readonly showVisualizerInput = signal<boolean>(true);
   readonly visualizerHeightSignal = signal<number>(36);
   readonly showHighlightsButtonSignal = signal<boolean>(true);
@@ -660,6 +718,11 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
   private smoothTimer: ReturnType<typeof setInterval> | null = null;
   private lastAnchorSeconds = 0;
   private lastAnchorTimestampMs = Date.now();
+
+  @Input()
+  set active(value: boolean) {
+    this.activeSignal.set(Boolean(value));
+  }
 
   @Input()
   set showVisualizer(value: boolean) {
@@ -702,8 +765,20 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
     () => this.appearanceService.tokens()['--theme-secondary-text'] ?? '#7f7f7f',
   );
 
+  private readonly smoothProgressSetting = computed<boolean>(
+    () => this.settings.settings().smoothPlaybackProgress,
+  );
+  private readonly showVisualizerSetting = computed<boolean>(
+    () => this.settings.settings().showAudioVisualizer,
+  );
+
+  // Only reserve visualizer strip height while actively playing & foregrounded (avoids empty 40px void when paused)
   readonly shouldShowVisualizer = computed(
-    () => this.showVisualizerInput() && this.settingsState().showAudioVisualizer,
+    () =>
+      this.activeSignal() &&
+      this.showVisualizerInput() &&
+      this.showVisualizerSetting() &&
+      this.isActivelyPlaying(),
   );
 
   readonly visualizerStyle = computed<VisualizerStyle>(() => {
@@ -800,15 +875,22 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
 
     effect(() => {
       const s = this.state();
-      const smooth = this.settingsState().smoothPlaybackProgress;
+      const smooth = this.smoothProgressSetting();
+      const isForeground = this.activeSignal();
       this.lastAnchorSeconds = s.progress.progressSeconds;
       this.lastAnchorTimestampMs = Date.now();
       this.smoothOffsetSeconds.set(0);
 
-      if (smooth && s.isPlaying && s.canPause) {
+      if (isForeground && smooth && s.isPlaying && s.canPause) {
         this.startSmoothTimer(s.playbackSpeed);
       } else {
         this.stopSmoothTimer();
+      }
+    });
+
+    effect(() => {
+      if (this.speedPopoverOpen()) {
+        animateDyadEntrance(this.speedPopoverRef, 'micro', { deferFrame: true });
       }
     });
   }
@@ -851,6 +933,7 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
   }
 
   onTogglePlayPause(): void {
+    animateDyadPress(this.playBtnRef);
     void this.playbackService.togglePlaybackAsync();
   }
 

@@ -20,11 +20,11 @@ import { COLLECTION_STYLES } from '../collection.styles';
   styles: [COLLECTION_STYLES],
   template: `
     <div class="dp-totals-bar">
-      <span class="dp-totals-item">{{ trackCountLabel() }}</span>
+      <span class="dp-totals-item dp-timer">{{ trackCountLabel() }}</span>
       <span class="dp-totals-sep">·</span>
-      <span class="dp-totals-item">{{ formattedSize() }}</span>
+      <span class="dp-totals-item dp-timer">{{ formattedSize() }}</span>
       <span class="dp-totals-sep">·</span>
-      <span class="dp-totals-item">{{ formattedDuration() }}</span>
+      <span class="dp-totals-item dp-timer">{{ formattedDuration() }}</span>
     </div>
   `,
 })

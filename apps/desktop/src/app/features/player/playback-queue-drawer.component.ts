@@ -243,17 +243,20 @@ export interface PlaybackQueueRowItem {
       .dp-pq-tool-btn {
         width: 30;
         height: 30;
-        border-radius: 15;
+        border-radius: 8;
+        border-width: 1;
+        border-color: transparent;
         background-color: transparent;
-        color: var(--theme-primary-text);
+        color: var(--dp-text-primary);
       }
 
       .dp-pq-tool-btn:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-pq-tool-btn-active {
-        background-color: var(--theme-selected-item-background);
+        background-color: var(--dp-accent-soft);
+        border-color: var(--dp-border-accent);
       }
 
       .dp-pq-search-wrap {
@@ -293,16 +296,19 @@ export interface PlaybackQueueRowItem {
         height: 52;
         padding: 0 8;
         gap: 8;
-        border-radius: 6;
+        border-radius: 8;
+        border-width: 1;
+        border-color: transparent;
         background-color: transparent;
       }
 
       .dp-pq-row:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-pq-row-active {
-        background-color: var(--theme-selected-item-background);
+        background-color: var(--dp-accent-soft);
+        border-color: var(--dp-border-accent);
       }
 
       .dp-pq-row-lead {
@@ -315,7 +321,8 @@ export interface PlaybackQueueRowItem {
 
       .dp-pq-row-num {
         font-size: 11;
-        color: var(--theme-secondary-text);
+        font-weight: 500;
+        color: var(--dp-text-muted);
       }
 
       .dp-pq-row-info {
@@ -330,17 +337,26 @@ export interface PlaybackQueueRowItem {
       .dp-pq-row-title {
         font-size: 13;
         font-weight: 600;
-        color: var(--theme-primary-text);
+        color: var(--dp-text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .dp-pq-row-artist {
         font-size: 11;
-        color: var(--theme-secondary-text);
+        color: var(--dp-text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .dp-pq-row-dur {
+        width: 40;
         font-size: 11;
-        color: var(--theme-secondary-text);
+        font-weight: 500;
+        color: var(--dp-text-muted);
+        text-align: right;
         flex-shrink: 0;
       }
 

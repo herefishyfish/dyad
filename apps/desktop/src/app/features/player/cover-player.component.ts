@@ -154,8 +154,8 @@ interface CoverQueueEntry {
           />
         </div>
 
-        <!-- Mini Audio Visualizer Strip -->
-        @if (settingsState().showAudioVisualizer) {
+        <!-- Mini Audio Visualizer Strip (only while actively playing) -->
+        @if (settingsState().showAudioVisualizer && isActivelyPlaying()) {
           <div class="dp-cp-visualizer-wrap">
             <dp-visualizer
               [style]="visualizerStyle()"
@@ -375,6 +375,7 @@ interface CoverQueueEntry {
       .dp-cp-cover-img {
         width: 100%;
         height: 100%;
+        object-fit: cover;
       }
 
       .dp-cp-cover-placeholder {
@@ -461,9 +462,9 @@ interface CoverQueueEntry {
         flex-direction: column;
         width: 100%;
         flex-shrink: 0;
-        background-color: var(--theme-footer-background);
+        background-color: var(--dp-surface-2);
         border-top-width: 1;
-        border-top-color: var(--theme-pane-separators);
+        border-top-color: var(--dp-border-subtle);
       }
 
       .dp-cp-progress-wrap {
@@ -491,16 +492,19 @@ interface CoverQueueEntry {
         width: 32;
         height: 32;
         border-radius: 16;
+        border-width: 1;
+        border-color: transparent;
         background-color: transparent;
-        color: var(--theme-primary-text);
+        color: var(--dp-text-primary);
       }
 
       .dp-cp-ctrl-btn:hover {
-        background-color: var(--theme-hovered-item-background);
+        background-color: var(--dp-hover-bg);
       }
 
       .dp-cp-ctrl-btn-active {
-        background-color: var(--theme-selected-item-background);
+        background-color: var(--dp-accent-soft);
+        border-color: var(--dp-border-accent);
       }
 
       .dp-cp-play-btn {

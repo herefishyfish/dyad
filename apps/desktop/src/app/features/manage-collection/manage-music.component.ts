@@ -30,70 +30,70 @@ import { DyadDialogService } from '../dialogs/dyad-dialog.service';
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <scroll style="flex-grow: 1; padding: 24 32;">
-      <div style="display: flex; flex-direction: column; gap: 18; max-width: 720;">
-        <div style="display: flex; flex-direction: row; align-items: center; justify-content: space-between;">
-          <div style="display: flex; flex-direction: column; gap: 4;">
-            <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">Music folders</span>
-            <span style="font-size: 12; color: var(--theme-secondary-text);">Choose folders that contain your music collection.</span>
-          </div>
-          <dp-icon-text-button icon="las la-plus" (pressed)="addFolderAsync()">Add folder</dp-icon-text-button>
-        </div>
+    <scroll class="dp-page-scroll">
+      <div class="dp-page-content">
+        <div class="dp-page-column">
+          <div class="dp-section-card">
+            <div class="dp-section-header">
+              <div class="dp-section-heading-group">
+                <span class="dp-section-title">Music folders</span>
+                <span class="dp-section-subtitle">Choose folders that contain your music collection.</span>
+              </div>
+              <dp-icon-text-button icon="las la-plus" (pressed)="addFolderAsync()">Add folder</dp-icon-text-button>
+            </div>
 
-        <div style="display: flex; flex-direction: column; gap: 8;">
-          @for (folder of folders(); track folder.folderId) {
-            <div
-              style="display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 10 14; border-radius: 6; background-color: var(--theme-side-pane-background); gap: 12;"
-            >
-              <dp-toggle-switch
-                [checked]="folder.showInCollection === 1"
-                [thick]="settings.settings().useThickSliders"
-                (checkedChange)="toggleFolderVisible(folder, $event)"
-              >
-                <div style="display: flex; flex-direction: row; align-items: center; gap: 8;">
-                  <dp-icon name="las la-folder" [size]="16" />
-                  <span style="font-size: 13; color: var(--theme-primary-text);">{{ folder.path }}</span>
+            <div style="display: flex; flex-direction: column; gap: 8;">
+              @for (folder of folders(); track folder.folderId) {
+                <div class="dp-row-card">
+                  <dp-toggle-switch
+                    [checked]="folder.showInCollection === 1"
+                    [thick]="settings.settings().useThickSliders"
+                    (checkedChange)="toggleFolderVisible(folder, $event)"
+                  >
+                    <div style="display: flex; flex-direction: row; align-items: center; gap: 8;">
+                      <dp-icon name="las la-folder" [size]="16" />
+                      <span class="dp-type-body">{{ folder.path }}</span>
+                    </div>
+                  </dp-toggle-switch>
+
+                  <dp-icon-button
+                    icon="las la-trash"
+                    [size]="15"
+                    [buttonSize]="30"
+                    (pressed)="removeFolderAsync(folder)"
+                  />
                 </div>
-              </dp-toggle-switch>
+              }
 
-              <dp-icon-button
-                icon="las la-trash"
-                [size]="15"
-                [buttonSize]="30"
-                (pressed)="removeFolderAsync(folder)"
-              />
+              @if (folders().length === 0) {
+                <div class="dp-row-card">
+                  <span class="dp-section-subtitle">No music folders configured yet. Click "Add folder" to begin.</span>
+                </div>
+              }
             </div>
-          }
+          </div>
 
-          @if (folders().length === 0) {
-            <div style="padding: 16; border-radius: 6; background-color: var(--theme-side-pane-background);">
-              <span style="font-size: 13; color: var(--theme-secondary-text);">No music folders configured yet. Click "Add folder" to begin.</span>
-            </div>
-          }
-        </div>
-
-        <div style="height: 1; background-color: var(--theme-settings-separators);"></div>
-
-        <div style="display: flex; flex-direction: column; gap: 8;">
-          <span style="font-size: 16; font-weight: 600; color: var(--theme-primary-text);">Refresh options</span>
-          <dp-toggle-switch
-            label="Skip previously removed files during refresh"
-            [checked]="settings.settings().skipRemovedFilesDuringRefresh"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('skipRemovedFilesDuringRefresh', $event)"
-          />
-          <dp-toggle-switch
-            label="Refresh collection automatically at startup"
-            [checked]="settings.settings().refreshCollectionAutomatically"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('refreshCollectionAutomatically', $event)"
-          />
-          <dp-toggle-switch
-            label="Show refresh notification at startup"
-            [checked]="settings.settings().showRefreshNotificationAtStartup"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('showRefreshNotificationAtStartup', $event)"
-          />
+          <div class="dp-section-card">
+            <span class="dp-section-title">Refresh options</span>
+            <dp-toggle-switch
+              label="Skip previously removed files during refresh"
+              [checked]="settings.settings().skipRemovedFilesDuringRefresh"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('skipRemovedFilesDuringRefresh', $event)"
+            />
+            <dp-toggle-switch
+              label="Refresh collection automatically at startup"
+              [checked]="settings.settings().refreshCollectionAutomatically"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('refreshCollectionAutomatically', $event)"
+            />
+            <dp-toggle-switch
+              label="Show refresh notification at startup"
+              [checked]="settings.settings().showRefreshNotificationAtStartup"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('showRefreshNotificationAtStartup', $event)"
+            />
+          </div>
         </div>
       </div>
     </scroll>

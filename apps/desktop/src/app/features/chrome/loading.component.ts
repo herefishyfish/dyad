@@ -41,7 +41,6 @@ import {
   TranslatorService,
   UpdateService,
 } from '@dyad/core';
-import { DpIconComponent } from '@dyad/ui';
 
 function entityToTrackModel(t: Track): TrackModel {
   const artists = DataDelimiter.fromDelimitedString(t.artists);
@@ -97,24 +96,30 @@ function entityToTrackModel(t: Track): TrackModel {
 @Component({
   selector: 'dp-loading-page',
   standalone: true,
-  imports: [DpIconComponent],
+  imports: [],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
       class="dp-bg-main"
-      style="display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; gap: 18;"
+      style="display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; gap: 16;"
     >
-      <img
-        [src]="brandLogoSrc"
-        style="width: 72; height: 72; border-radius: 16;"
-      />
+      <div
+        style="display: flex; align-items: center; justify-content: center; width: 88; height: 88; border-radius: 22; background-color: var(--dp-surface-2); border-width: 1; border-color: var(--dp-border-default);"
+      >
+        <img
+          [src]="brandLogoSrc"
+          style="width: 64; height: 64; border-radius: 14;"
+        />
+      </div>
 
-      <span class="dp-font-brand" style="font-size: 30; color: var(--theme-primary-text);">Dyad</span>
-      <span style="font-size: 13; color: var(--theme-secondary-text);">{{ statusText() }}</span>
+      <span class="dp-type-display" style="font-size: 28;">Dyad</span>
+      <div class="dp-status-pill">
+        <span class="dp-type-body-sm" style="color: var(--dp-text-secondary);">{{ statusText() }}</span>
+      </div>
 
       @if (errorText()) {
-        <span style="font-size: 12; color: #f05252; max-width: 420;">{{ errorText() }}</span>
+        <span style="font-size: 12; color: var(--dp-danger); max-width: 420;">{{ errorText() }}</span>
       }
     </div>
   `,

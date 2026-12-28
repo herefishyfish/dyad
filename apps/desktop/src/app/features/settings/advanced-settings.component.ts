@@ -64,147 +64,125 @@ function getNativeSyncBridge(): NativeSyncServerBridge | undefined {
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <scroll style="flex-grow: 1; padding: 24 32;">
-      <div style="display: flex; flex-direction: column; gap: 22; max-width: 720;">
-        <!-- Wi-Fi / Tailscale Library Sync Server -->
-        <div style="display: flex; flex-direction: column; gap: 10;">
-          <div style="display: flex; flex-direction: row; align-items: center; gap: 10;">
-            <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">
-              Wi-Fi / Tailscale Library Sync Server
+    <scroll class="dp-page-scroll">
+      <div class="dp-page-content">
+        <div class="dp-page-column">
+          <!-- Wi-Fi / Tailscale Library Sync Server -->
+          <div class="dp-section-card">
+            <div style="display: flex; flex-direction: row; align-items: center; gap: 10;">
+              <span class="dp-section-title">Wi-Fi / Tailscale Library Sync Server</span>
+              <div class="dp-status-pill" [class.dp-status-pill-active]="syncStatus().running">
+                <span class="dp-status-pill-text" [class.dp-status-pill-text-active]="syncStatus().running">
+                  {{
+                    !syncSupported()
+                      ? 'Unavailable'
+                      : syncStatus().running
+                        ? 'Running'
+                        : 'Stopped'
+                  }}
+                </span>
+              </div>
+            </div>
+
+            <span class="dp-section-subtitle">
+              Serve your local library read-only over LAN Wi-Fi or Tailscale so Dyad Mobile can stream lossless audio and sync albums (your database and music files are never modified).
             </span>
-            <div
-              style="padding: 2 8; border-radius: 10;"
-              [style.backgroundColor]="
-                syncStatus().running
-                  ? 'var(--theme-accent-color)'
-                  : 'var(--theme-secondary-button-background)'
-              "
-            >
-              <span
-                style="font-size: 11; font-weight: 600;"
-                [style.color]="
-                  syncStatus().running
-                    ? 'var(--theme-primary-button-text)'
-                    : 'var(--theme-secondary-text)'
-                "
-              >
-                {{
-                  !syncSupported()
-                    ? 'Unavailable'
-                    : syncStatus().running
-                      ? 'Running'
-                      : 'Stopped'
-                }}
-              </span>
+
+            <dp-toggle-switch
+              label="Enable library sync & streaming server"
+              [checked]="syncStatus().running"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="toggleSyncServer($event)"
+            />
+
+            <div style="display: flex; flex-direction: row; gap: 10;">
+              <div style="display: flex; flex-direction: column; gap: 5; width: 140;">
+                <span class="dp-section-subtitle">Port</span>
+                <input
+                  type="text"
+                  class="dp-field-input"
+                  [value]="syncPortInput()"
+                  (input)="onSyncPortInput($event)"
+                />
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 5; flex-grow: 1;">
+                <span class="dp-section-subtitle">Optional PIN (leave empty for open LAN access)</span>
+                <input
+                  type="password"
+                  class="dp-field-input"
+                  [value]="syncPinInput()"
+                  (input)="onSyncPinInput($event)"
+                />
+              </div>
             </div>
-          </div>
 
-          <span style="font-size: 13; color: var(--theme-secondary-text);">
-            Serve your local library read-only over LAN Wi-Fi or Tailscale so Dyad Mobile can stream lossless audio and sync albums (your database and music files are never modified).
-          </span>
-
-          <dp-toggle-switch
-            label="Enable library sync & streaming server"
-            [checked]="syncStatus().running"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="toggleSyncServer($event)"
-          />
-
-          <div style="display: flex; flex-direction: row; gap: 10;">
-            <div style="display: flex; flex-direction: column; gap: 4; width: 140;">
-              <span style="font-size: 12; color: var(--theme-secondary-text);">Port</span>
-              <input
-                type="text"
-                [value]="syncPortInput()"
-                (input)="onSyncPortInput($event)"
-                style="height: 32; padding: 0 8; border-radius: 4; background-color: var(--theme-search-box); color: var(--theme-primary-text);"
-              />
+            <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
+              @if (syncStatus().running) {
+                <dp-accent-button (pressed)="restartSyncServer()">Apply &amp; Restart</dp-accent-button>
+                <dp-transparent-button (pressed)="refreshSyncStatus()">Refresh URLs</dp-transparent-button>
+              } @else {
+                <dp-accent-button [disabled]="!syncSupported()" (pressed)="startSyncServer()">Start Server</dp-accent-button>
+              }
             </div>
-            <div style="display: flex; flex-direction: column; gap: 4; flex-grow: 1;">
-              <span style="font-size: 12; color: var(--theme-secondary-text);">Optional PIN (leave empty for open LAN access)</span>
-              <input
-                type="password"
-                [value]="syncPinInput()"
-                (input)="onSyncPinInput($event)"
-                style="height: 32; padding: 0 8; border-radius: 4; background-color: var(--theme-search-box); color: var(--theme-primary-text);"
-              />
-            </div>
-          </div>
 
-          <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
-            @if (syncStatus().running) {
-              <dp-accent-button (pressed)="restartSyncServer()">Apply &amp; Restart</dp-accent-button>
-              <dp-transparent-button (pressed)="refreshSyncStatus()">Refresh URLs</dp-transparent-button>
-            } @else {
-              <dp-accent-button [disabled]="!syncSupported()" (pressed)="startSyncServer()">Start Server</dp-accent-button>
+            @if (syncStatus().running && syncStatus().urls.length > 0) {
+              <div class="dp-row-card" style="flex-direction: column; align-items: flex-start; gap: 6;">
+                <span style="font-size: 12; font-weight: 600; color: var(--dp-text-primary);">
+                  Connect Dyad Mobile to {{ syncStatus().requiresPin ? '(PIN required)' : '(No PIN)' }}:
+                </span>
+                @for (url of syncStatus().urls; track url) {
+                  <span style="font-size: 13; color: var(--theme-accent-color);">{{ url }}</span>
+                }
+              </div>
+            }
+
+            @if (syncMessage()) {
+              <span class="dp-section-subtitle">{{ syncMessage() }}</span>
             }
           </div>
 
-          @if (syncStatus().running && syncStatus().urls.length > 0) {
-            <div
-              style="display: flex; flex-direction: column; gap: 6; padding: 10 12; border-radius: 6; background-color: var(--theme-side-pane-background);"
-            >
-              <span style="font-size: 12; font-weight: 600; color: var(--theme-primary-text);">
-                Connect Dyad Mobile to {{ syncStatus().requiresPin ? '(PIN required)' : '(No PIN)' }}:
-              </span>
-              @for (url of syncStatus().urls; track url) {
-                <span style="font-size: 13; color: var(--theme-accent-color);">{{ url }}</span>
-              }
+          <!-- Updates -->
+          <div class="dp-section-card">
+            <span class="dp-section-title">Updates</span>
+            <dp-toggle-switch
+              label="Check for updates automatically"
+              [checked]="settings.settings().checkForUpdates"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('checkForUpdates', $event)"
+            />
+            <dp-toggle-switch
+              label="Also check for pre-releases"
+              [checked]="settings.settings().checkForUpdatesIncludesPreReleases"
+              [thick]="settings.settings().useThickSliders"
+              (checkedChange)="settings.set('checkForUpdatesIncludesPreReleases', $event)"
+            />
+          </div>
+
+          <!-- Library Migration -->
+          <div class="dp-section-card">
+            <span class="dp-section-title">Library Migration</span>
+            <span class="dp-section-subtitle">
+              Import music folders, track ratings, loves, and play counts from an existing Dopamine.db database into Dyad.db (read-only; your original file is never modified).
+            </span>
+            <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
+              <dp-accent-button [disabled]="importing()" (pressed)="importFromDopamineDbAsync()">
+                {{ importing() ? 'Importing...' : 'Import from Dopamine.db' }}
+              </dp-accent-button>
             </div>
-          }
-
-          @if (syncMessage()) {
-            <span style="font-size: 12; color: var(--theme-secondary-text);">{{ syncMessage() }}</span>
-          }
-        </div>
-
-        <div style="height: 1; background-color: var(--theme-settings-separators);"></div>
-
-        <!-- Updates -->
-        <div style="display: flex; flex-direction: column; gap: 10;">
-          <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">Updates</span>
-          <dp-toggle-switch
-            label="Check for updates automatically"
-            [checked]="settings.settings().checkForUpdates"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('checkForUpdates', $event)"
-          />
-          <dp-toggle-switch
-            label="Also check for pre-releases"
-            [checked]="settings.settings().checkForUpdatesIncludesPreReleases"
-            [thick]="settings.settings().useThickSliders"
-            (checkedChange)="settings.set('checkForUpdatesIncludesPreReleases', $event)"
-          />
-        </div>
-
-        <div style="height: 1; background-color: var(--theme-settings-separators);"></div>
-
-        <!-- Library Migration -->
-        <div style="display: flex; flex-direction: column; gap: 10;">
-          <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">Library Migration</span>
-          <span style="font-size: 13; color: var(--theme-secondary-text);">
-            Import music folders, track ratings, loves, and play counts from an existing Dopamine.db database into Dyad.db (read-only; your original file is never modified).
-          </span>
-          <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
-            <dp-accent-button [disabled]="importing()" (pressed)="importFromDopamineDbAsync()">
-              {{ importing() ? 'Importing...' : 'Import from Dopamine.db' }}
-            </dp-accent-button>
           </div>
-        </div>
 
-        <div style="height: 1; background-color: var(--theme-settings-separators);"></div>
-
-        <!-- Diagnostics & Cache -->
-        <div style="display: flex; flex-direction: column; gap: 12;">
-          <span style="font-size: 18; font-weight: 600; color: var(--theme-primary-text);">Logs & Cache</span>
-          <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
-            <dp-transparent-button (pressed)="openLogFile()">Open log file</dp-transparent-button>
-            <dp-transparent-button (pressed)="clearCoverArtCacheAsync()">Clear cover art cache</dp-transparent-button>
-            <dp-transparent-button (pressed)="resetSettingsAsync()">Reset settings to defaults</dp-transparent-button>
+          <!-- Diagnostics & Cache -->
+          <div class="dp-section-card">
+            <span class="dp-section-title">Logs & Cache</span>
+            <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
+              <dp-transparent-button (pressed)="openLogFile()">Open log file</dp-transparent-button>
+              <dp-transparent-button (pressed)="clearCoverArtCacheAsync()">Clear cover art cache</dp-transparent-button>
+              <dp-transparent-button (pressed)="resetSettingsAsync()">Reset settings to defaults</dp-transparent-button>
+            </div>
+            @if (statusText()) {
+              <span class="dp-type-body-sm dp-text-accent">{{ statusText() }}</span>
+            }
           </div>
-          @if (statusText()) {
-            <span style="font-size: 12; color: var(--theme-accent-color);">{{ statusText() }}</span>
-          }
         </div>
       </div>
     </scroll>

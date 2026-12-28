@@ -38,7 +38,7 @@ import { DpWindowDragRegionDirective } from './window-drag-region.directive';
  * Custom frameless Dyad titlebar (`46px` height, `flex-shrink: 0`) with:
  * - Optional Back button or Dyad brand mark
  * - Projected center navigation / tab slot
- * - Draggable empty space (`IDesktopWindow.beginDragMove()`)
+ * - Draggable empty space (`DpWindowDragRegionDirective` -> native WinUI `SetDragRectangles`)
  * - Switch Player button & Main Menu button (`DpContextMenuService`)
  * - Custom `<dp-window-controls>` (hidden when `useSystemTitleBar` is enabled)
  */
@@ -49,33 +49,32 @@ import { DpWindowDragRegionDirective } from './window-drag-region.directive';
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div
-      class="dp-bg-header"
-      style="display: flex; flex-direction: row; align-items: center; flex-shrink: 0; width: 100%; height: 46; padding-left: 12; border-bottom-width: 1; border-bottom-color: var(--theme-header-separator);"
-    >
+    <div class="dp-titlebar">
       <!-- Left: Back button or Brand -->
-      <div style="display: flex; flex-direction: row; align-items: center; gap: 10; flex-shrink: 0;">
+      <div class="dp-titlebar-left">
         @if (showBackButtonSignal()) {
           <dp-icon-button
             icon="las la-arrow-left"
-            [size]="18"
-            [buttonSize]="34"
+            [size]="17"
+            [buttonSize]="32"
             (pressed)="onBackPressed()"
           />
           @if (titleSignal()) {
-            <span style="font-size: 16; font-weight: 600; color: var(--theme-primary-text);">{{ titleSignal() }}</span>
+            <span class="dp-titlebar-page-title">{{ titleSignal() }}</span>
           }
         } @else if (showBrandSignal()) {
-          <img
-            [src]="brandMarkSrc"
-            style="width: 24; height: 24; flex-shrink: 0;"
-          />
-          <span class="dp-font-brand" style="font-size: 17; color: var(--theme-primary-text);">Dyad</span>
+          <div class="dp-titlebar-brand-wrap">
+            <img
+              [src]="brandMarkSrc"
+              class="dp-titlebar-brand-icon"
+            />
+            <span class="dp-titlebar-brand-name">Dyad</span>
+          </div>
         }
       </div>
 
       <!-- Center projected tabs/nav slot -->
-      <div style="display: flex; flex-direction: row; align-items: center; gap: 6; margin-left: 16; flex-shrink: 0;">
+      <div class="dp-titlebar-nav">
         <ng-content />
       </div>
 
@@ -83,27 +82,27 @@ import { DpWindowDragRegionDirective } from './window-drag-region.directive';
       <div
         dpWindowDragRegion
         [dpDragHasMaximize]="showMaximizeSignal()"
-        style="flex-grow: 1; height: 46; background-color: transparent;"
+        [dpDragDisabled]="dragDisabledSignal()"
+        class="dp-titlebar-drag"
       ></div>
 
       <!-- Right actions: Switch player, Main menu, Window controls -->
-      <div style="display: flex; flex-direction: row; align-items: center; gap: 4; flex-shrink: 0;">
+      <div class="dp-titlebar-actions">
         @if (showSwitchPlayerSignal()) {
-          <dp-icon-button
-            icon="las la-compress-arrows-alt"
-            [size]="16"
-            [buttonSize]="34"
-            (pressed)="switchToCoverPlayer()"
-          />
+          <div
+            class="dp-btn dp-titlebar-action-btn"
+            (tap)="switchToCoverPlayer()"
+          >
+            <dp-icon name="las la-compress-arrows-alt" [size]="15" />
+          </div>
         }
 
         @if (showMainMenuSignal()) {
           <div
-            class="dp-btn dp-icon-btn"
-            style="width: 36; height: 36; border-radius: 18;"
+            class="dp-btn dp-titlebar-action-btn"
             (pointerup)="openMainMenu($event)"
           >
-            <dp-icon name="las la-bars" [size]="18" />
+            <dp-icon name="las la-bars" [size]="17" />
           </div>
         }
 
@@ -134,6 +133,7 @@ export class TitleBarComponent implements OnDestroy {
   readonly showSwitchPlayerSignal = signal<boolean>(true);
   readonly showMaximizeSignal = signal<boolean>(true);
   readonly highContrastSignal = signal<boolean>(false);
+  readonly dragDisabledSignal = signal<boolean>(false);
   readonly titleSignal = signal<string>('');
   readonly isMaximized = signal<boolean>(false);
   readonly brandMarkSrc: string;
@@ -171,6 +171,9 @@ export class TitleBarComponent implements OnDestroy {
   }
   @Input() set highContrast(v: boolean) {
     this.highContrastSignal.set(Boolean(v));
+  }
+  @Input() set dragDisabled(v: boolean) {
+    this.dragDisabledSignal.set(Boolean(v));
   }
   @Input() set title(v: string) {
     this.titleSignal.set(v ?? '');

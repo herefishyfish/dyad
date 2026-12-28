@@ -33,30 +33,28 @@ import {
       <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 6;">
         @for (preset of equalizer.presets; track preset.id) {
           <div
-            class="dp-btn"
-            style="padding: 4 10; border-radius: 12; border-width: 1; background-color: transparent;"
-            [style.borderColor]="equalizer.selectedPresetId() === preset.id ? 'var(--theme-accent-color)' : 'var(--theme-button-border)'"
-            [style.backgroundColor]="equalizer.selectedPresetId() === preset.id ? 'var(--theme-accent-color)' : 'transparent'"
+            class="dp-btn dp-chip-btn"
+            [class.dp-chip-btn-active]="equalizer.selectedPresetId() === preset.id"
+            style="border-radius: 999; padding: 4 11;"
             (tap)="equalizer.selectPreset(preset.id)"
           >
             <span
+              class="dp-chip-text"
+              [class.dp-chip-text-active]="equalizer.selectedPresetId() === preset.id"
               style="font-size: 11;"
-              [style.color]="equalizer.selectedPresetId() === preset.id ? 'var(--theme-primary-button-text)' : 'var(--theme-primary-text)'"
             >{{ formatPresetLabel(preset.id) }}</span>
           </div>
         }
         @if (equalizer.selectedPresetId() === manualPresetId) {
-          <div
-            style="padding: 4 10; border-radius: 12; border-width: 1; border-color: var(--theme-accent-color); background-color: var(--theme-selected-item-background);"
-          >
-            <span style="font-size: 11; color: var(--theme-accent-color); font-weight: 600;">Manual</span>
+          <div class="dp-status-pill dp-status-pill-active">
+            <span class="dp-status-pill-text dp-status-pill-text-active">Manual</span>
           </div>
         }
       </div>
 
       <!-- 10 vertical ISO frequency faders (-12..+12 dB) -->
       <div
-        style="display: flex; flex-direction: row; align-items: stretch; justify-content: space-between; gap: 6; height: 210; padding: 10 8; border-radius: 6; background-color: var(--theme-main-background);"
+        style="display: flex; flex-direction: row; align-items: stretch; justify-content: space-between; gap: 6; height: 214; padding: 12 10; border-radius: 10; background-color: var(--dp-surface-0); border-width: 1; border-color: var(--dp-border-subtle);"
       >
         @for (freq of equalizer.frequencies; track freq; let i = $index) {
           <div style="display: flex; flex-direction: column; align-items: center; gap: 6; flex-grow: 1;">
