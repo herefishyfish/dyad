@@ -25,6 +25,7 @@ import {
 import { CollectionPlaybackPaneComponent } from './collection-playback-pane.component';
 import { PlayerActionsService } from './player-actions.service';
 import { HighlightAlbumItem, PlayerMediaHelperService } from './player-media-helper.service';
+import { DpWindowDragRegionDirective } from '../chrome/window-drag-region.directive';
 
 /**
  * Highlights page (`/highlights`):
@@ -39,6 +40,7 @@ import { HighlightAlbumItem, PlayerMediaHelperService } from './player-media-hel
     DpIconComponent,
     DpWindowControlsComponent,
     CollectionPlaybackPaneComponent,
+    DpWindowDragRegionDirective,
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,7 +58,11 @@ import { HighlightAlbumItem, PlayerMediaHelperService } from './player-media-hel
           <span class="dp-hl-subtitle">Top {{ mostPlayedAlbums().length }} {{ t('albums', 'Albums') }}</span>
         </div>
 
-        <div class="dp-hl-drag-spacer" (pointerdown)="onTitlebarPointerDown($event)"></div>
+        <div
+          class="dp-hl-drag-spacer"
+          dpWindowDragRegion
+          [dpDragRightInset]="8"
+        ></div>
 
         <div class="dp-btn dp-hl-header-btn" (tap)="refreshAlbums()">
           <dp-icon name="las la-sync-alt" [size]="15" />
@@ -448,11 +454,6 @@ export class HighlightsComponent implements OnDestroy {
 
   onSwitchToCoverPlayer(): void {
     this.playerActions.switchPlayerMode('cover');
-  }
-
-  onTitlebarPointerDown(event: { button?: number }): void {
-    if (event?.button !== undefined && event.button !== 0) return;
-    this.desktopWindow?.beginDragMove();
   }
 
   onMinimize(): void {

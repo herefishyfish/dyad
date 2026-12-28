@@ -352,6 +352,14 @@ namespace Dyad.Native
 
         public static DyadAudioBridge Instance => s_instance.Value;
 
+        public static void DisposeIfCreated()
+        {
+            if (s_instance.IsValueCreated)
+            {
+                s_instance.Value.Dispose();
+            }
+        }
+
         private IntPtr _handle;
         private readonly object _sync = new object();
 
@@ -655,6 +663,14 @@ namespace Dyad.Native
             new Lazy<DyadDatabaseBridge>(() => new DyadDatabaseBridge(), LazyThreadSafetyMode.ExecutionAndPublication);
 
         public static DyadDatabaseBridge Instance => s_instance.Value;
+
+        public static void DisposeIfCreated()
+        {
+            if (s_instance.IsValueCreated)
+            {
+                s_instance.Value.Dispose();
+            }
+        }
 
         private IntPtr _handle;
         private readonly object _sync = new object();

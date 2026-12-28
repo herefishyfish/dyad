@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AlbumArtworkRepository,
   CollectionIndexer,
@@ -137,13 +137,16 @@ describe('PlaybackService, EqualizerService & CollectionIndexer', () => {
     playback.setPlaybackSpeed(5);
     expect(playback.playbackSpeed).toBe(3);
 
-    // Queue persistence + graceful shutdown via LifetimeService
+    // Queue persistence + graceful shutdown via LifetimeService (idempotent initialize)
     const desktopWindow = new MockDesktopWindow();
+    const confirmSpy = vi.spyOn(desktopWindow, 'confirmClose');
     const discord = new DiscordPresenceService(settings, playback, system);
     const lifetime = new LifetimeService(playback, discord, desktopWindow);
     lifetime.initialize();
+    lifetime.initialize();
     desktopWindow.close();
     expect(desktopWindow.closeConfirmed).toBe(true);
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(queuedRepo.getSavedQueuedTracks()).toHaveLength(3);
 
     // Restore queue into a fresh PlaybackService
@@ -239,5 +242,43 @@ describe('PlaybackService, EqualizerService & CollectionIndexer', () => {
     const secondRun = await indexer.indexCollectionAsync();
     expect(secondRun.removedCount).toBe(1);
     expect(trackRepo.getVisibleTracks()).toHaveLength(1);
+  });
+
+  it('LifetimeService supports dispose() -> initialize() re-initialization and confirms close even if persistQueue throws', () => {
+    const desktopWindow = new MockDesktopWindow();
+    const persistQueue = vi.fn();
+    const clearPresence = vi.fn();
+    const confirmCloseSpy = vi.spyOn(desktopWindow, 'confirmClose');
+
+    const lifetime = new LifetimeService(
+      { persistQueue } as unknown as PlaybackService,
+      { clearPresence } as unknown as DiscordPresenceService,
+      desktopWindow,
+    );
+
+    lifetime.initialize();
+    lifetime.dispose();
+
+    // After dispose(), beforeClose$ must not fire until re-initialized.
+    desktopWindow.close();
+    expect(persistQueue).toHaveBeenCalledTimes(0);
+    expect(confirmCloseSpy).toHaveBeenCalledTimes(0);
+
+    // Re-initialize after dispose() must subscribe cleanly on a fresh Subscription.
+    lifetime.initialize();
+    desktopWindow.close();
+    expect(persistQueue).toHaveBeenCalledTimes(1);
+    expect(clearPresence).toHaveBeenCalledTimes(1);
+    expect(confirmCloseSpy).toHaveBeenCalledTimes(1);
+
+    // Even if persistQueue throws during close, clearPresence and confirmClose still run via finally.
+    lifetime.dispose();
+    persistQueue.mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+    lifetime.initialize();
+    expect(() => desktopWindow.close()).not.toThrow();
+    expect(clearPresence).toHaveBeenCalledTimes(2);
+    expect(confirmCloseSpy).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,6 +4,7 @@ import { getDyadNative, NativeDesktopShell } from './native-bridge.types';
 
 export class WindowsDesktopWindowAdapter implements IDesktopWindow {
   readonly isDesktop = true;
+  readonly usesNativeDragRegions = true;
 
   private readonly isMaximizedSubject = new BehaviorSubject<boolean>(false);
   private readonly isFullScreenSubject = new BehaviorSubject<boolean>(false);
@@ -24,10 +25,17 @@ export class WindowsDesktopWindowAdapter implements IDesktopWindow {
     height: 650,
     isMaximized: false,
   };
+  private lastClientSize: { width: number; height: number } = {
+    width: 1000,
+    height: 650,
+  };
 
   private readonly onBoundsChanged = (_sender: unknown, json: string): void => {
     try {
-      const parsed = JSON.parse(json) as Partial<WindowBounds>;
+      const parsed = JSON.parse(json) as Partial<WindowBounds> & {
+        clientWidth?: number;
+        clientHeight?: number;
+      };
       const bounds: WindowBounds = {
         x: Number(parsed.x ?? this.lastBounds.x),
         y: Number(parsed.y ?? this.lastBounds.y),
@@ -36,6 +44,10 @@ export class WindowsDesktopWindowAdapter implements IDesktopWindow {
         isMaximized: Boolean(parsed.isMaximized),
       };
       this.lastBounds = bounds;
+      this.lastClientSize = {
+        width: Number(parsed.clientWidth ?? bounds.width),
+        height: Number(parsed.clientHeight ?? bounds.height),
+      };
       if (this.isMaximizedSubject.value !== bounds.isMaximized) {
         this.isMaximizedSubject.next(bounds.isMaximized);
       }
@@ -87,17 +99,27 @@ export class WindowsDesktopWindowAdapter implements IDesktopWindow {
   /**
    * Attaches the native WinUI 3 shell to the visible NativeScript root FrameworkElement.
    */
-  attach(rootFrameworkElement: unknown): boolean {
-    const ok = this.shell.Attach(rootFrameworkElement);
+  attach(rootFrameworkElement: unknown, hostWindow?: unknown): boolean {
+    const ok =
+      hostWindow !== undefined
+        ? this.shell.Attach(rootFrameworkElement, hostWindow)
+        : this.shell.Attach(rootFrameworkElement);
     if (ok) {
       try {
-        const parsed = JSON.parse(this.shell.GetWindowBoundsJson()) as Partial<WindowBounds>;
+        const parsed = JSON.parse(this.shell.GetWindowBoundsJson()) as Partial<WindowBounds> & {
+          clientWidth?: number;
+          clientHeight?: number;
+        };
         this.lastBounds = {
           x: Number(parsed.x ?? 50),
           y: Number(parsed.y ?? 50),
           width: Number(parsed.width ?? 1000),
           height: Number(parsed.height ?? 650),
           isMaximized: Boolean(parsed.isMaximized),
+        };
+        this.lastClientSize = {
+          width: Number(parsed.clientWidth ?? this.lastBounds.width),
+          height: Number(parsed.clientHeight ?? this.lastBounds.height),
         };
         this.isMaximizedSubject.next(this.lastBounds.isMaximized);
       } catch {
@@ -162,10 +184,11 @@ export class WindowsDesktopWindowAdapter implements IDesktopWindow {
     this.shell.SetTitleBarMode(useSystem);
   }
 
-  setDragRegions(rects: DragRect[], passthroughRects?: DragRect[]): void {
+  setDragRegions(rects: DragRect[], passthroughRects?: DragRect[], maximizeRects?: DragRect[]): void {
     this.shell.SetDragRectanglesJson(
       JSON.stringify(rects),
-      passthroughRects ? JSON.stringify(passthroughRects) : null
+      passthroughRects ? JSON.stringify(passthroughRects) : null,
+      maximizeRects ? JSON.stringify(maximizeRects) : null
     );
   }
 
@@ -182,6 +205,21 @@ export class WindowsDesktopWindowAdapter implements IDesktopWindow {
       };
     } catch {
       return { width: this.lastBounds.width, height: this.lastBounds.height };
+    }
+  }
+
+  getClientSize(): { width: number; height: number } {
+    try {
+      const parsed = JSON.parse(this.shell.GetWindowBoundsJson()) as Partial<WindowBounds> & {
+        clientWidth?: number;
+        clientHeight?: number;
+      };
+      return {
+        width: Number(parsed.clientWidth ?? parsed.width ?? this.lastClientSize.width),
+        height: Number(parsed.clientHeight ?? parsed.height ?? this.lastClientSize.height),
+      };
+    } catch {
+      return { width: this.lastClientSize.width, height: this.lastClientSize.height };
     }
   }
 

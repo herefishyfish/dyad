@@ -32,6 +32,7 @@ import { NowPlayingNothingPlayingComponent } from './now-playing-nothing-playing
 import { NowPlayingShowcaseComponent } from './now-playing-showcase.component';
 import { PlayerActionsService } from './player-actions.service';
 import { PlayerMediaHelperService } from './player-media-helper.service';
+import { DpWindowDragRegionDirective } from '../chrome/window-drag-region.directive';
 
 type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
 
@@ -52,6 +53,7 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
     NowPlayingShowcaseComponent,
     NowPlayingLyricsComponent,
     NowPlayingArtistInfoComponent,
+    DpWindowDragRegionDirective,
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,7 +107,12 @@ type NowPlayingSubPage = Exclude<NowPlayingTab, 'nothing-playing'>;
           }
 
           <!-- Draggable Window Spacer -->
-          <div class="dp-np-drag-spacer" (pointerdown)="onTitlebarPointerDown($event)"></div>
+          <div
+            class="dp-np-drag-spacer"
+            dpWindowDragRegion
+            [dpDragHasMaximize]="controlsVisible()"
+            [dpDragRightInset]="8"
+          ></div>
 
           <!-- Switch to Cover Player -->
           <div class="dp-btn dp-np-header-btn" (tap)="onSwitchToCoverPlayer()">
@@ -413,11 +420,6 @@ export class NowPlayingComponent implements OnDestroy {
 
   onSwitchToCoverPlayer(): void {
     this.playerActions.switchPlayerMode('cover');
-  }
-
-  onTitlebarPointerDown(event: { button?: number }): void {
-    if (event?.button !== undefined && event.button !== 0) return;
-    this.desktopWindow?.beginDragMove();
   }
 
   onMinimize(): void {

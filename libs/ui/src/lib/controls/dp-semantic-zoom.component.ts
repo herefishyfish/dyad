@@ -2,12 +2,35 @@ import {
   ChangeDetectionStrategy,
   Component,
   EventEmitter,
+  Injectable,
   Input,
   NO_ERRORS_SCHEMA,
+  OnDestroy,
   Output,
   computed,
+  inject,
   signal,
 } from '@angular/core';
+
+@Injectable({ providedIn: 'root' })
+export class DpSemanticZoomService {
+  private readonly openInstances = new Set<object>();
+  private readonly openCount = signal<number>(0);
+
+  readonly isOpen = computed<boolean>(() => this.openCount() > 0);
+
+  setInstanceOpen(instance: object, open: boolean): void {
+    const prevSize = this.openInstances.size;
+    if (open) {
+      this.openInstances.add(instance);
+    } else {
+      this.openInstances.delete(instance);
+    }
+    if (this.openInstances.size !== prevSize) {
+      this.openCount.set(this.openInstances.size);
+    }
+  }
+}
 
 export const DP_ALPHABETICAL_HEADERS: readonly string[] = [
   '#', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm',
@@ -49,14 +72,17 @@ export const DP_ALPHABETICAL_HEADERS: readonly string[] = [
     }
   `,
 })
-export class DpSemanticZoomComponent {
+export class DpSemanticZoomComponent implements OnDestroy {
+  private readonly semanticZoomService = inject(DpSemanticZoomService, { optional: true });
   readonly visibleSignal = signal<boolean>(false);
   private readonly headersSignal = signal<readonly string[]>(DP_ALPHABETICAL_HEADERS);
   private readonly availableSetSignal = signal<ReadonlySet<string>>(new Set());
 
   @Input()
   set visible(value: boolean) {
-    this.visibleSignal.set(Boolean(value));
+    const open = Boolean(value);
+    this.visibleSignal.set(open);
+    this.semanticZoomService?.setInstanceOpen(this, open);
   }
   get visible(): boolean {
     return this.visibleSignal();
@@ -102,12 +128,18 @@ export class DpSemanticZoomComponent {
       return;
     }
     this.visibleSignal.set(false);
+    this.semanticZoomService?.setInstanceOpen(this, false);
     this.headerSelected.emit(header);
   }
 
   dismiss(): void {
     this.visibleSignal.set(false);
+    this.semanticZoomService?.setInstanceOpen(this, false);
     this.dismissed.emit();
+  }
+
+  ngOnDestroy(): void {
+    this.semanticZoomService?.setInstanceOpen(this, false);
   }
 
   stopPropagation(event: any): void {

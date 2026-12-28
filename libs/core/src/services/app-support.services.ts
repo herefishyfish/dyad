@@ -208,7 +208,9 @@ export class AudioVisualizerService {
 // ---------------------------------------------------------------------------
 @Injectable({ providedIn: 'root' })
 export class LifetimeService {
-  private readonly subs = new Subscription();
+  private subs = new Subscription();
+  private initialized = false;
+  private closingTasksPerformed = false;
 
   constructor(
     private readonly playbackService: PlaybackService,
@@ -217,21 +219,35 @@ export class LifetimeService {
   ) {}
 
   initialize(): void {
-    if (!this.desktopWindow) return;
+    if (this.initialized || !this.desktopWindow) return;
+    this.initialized = true;
     this.subs.add(
       this.desktopWindow.beforeClose$.subscribe(() => {
-        this.performClosingTasks();
-        this.desktopWindow?.confirmClose();
+        try {
+          this.performClosingTasks();
+        } catch {
+          // Ensure a closing task failure never blocks confirmClose()
+        } finally {
+          this.desktopWindow?.confirmClose();
+        }
       })
     );
   }
 
   performClosingTasks(): void {
-    this.playbackService.persistQueue();
-    this.discordService?.clearPresence();
+    if (this.closingTasksPerformed) return;
+    this.closingTasksPerformed = true;
+    try {
+      this.playbackService.persistQueue();
+    } finally {
+      this.discordService?.clearPresence();
+    }
   }
 
   dispose(): void {
+    this.initialized = false;
+    this.closingTasksPerformed = false;
     this.subs.unsubscribe();
+    this.subs = new Subscription();
   }
 }

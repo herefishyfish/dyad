@@ -53,9 +53,10 @@ import {
 import { CollectionActionsService } from './features/collection';
 import { DyadDialogService } from './features/dialogs';
 import { PlaybackQueueDrawerComponent, PlayerActionsService } from './features/player';
+import { WindowChromeRegionsService } from './features/chrome';
 
 type AttachableDesktopWindow = IDesktopWindow & {
-  attach(nativeEl: unknown): boolean;
+  attach(nativeEl: unknown, hostWindow?: unknown): boolean;
   setCloseToTray?(closeToTray: boolean): void;
   setMinimizeToTray?(minimizeToTray: boolean): void;
   setLockPosition?(lockPosition: boolean): void;
@@ -200,6 +201,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private readonly trackRepository = inject(TrackRepository, { optional: true });
   private readonly albumArtworkRepository = inject(AlbumArtworkRepository, { optional: true });
   private readonly router = inject(Router);
+  private readonly chromeRegions = inject(WindowChromeRegionsService);
 
   private readonly subs = new Subscription();
   private rootStyleTarget: StyleTargetLike | undefined;
@@ -208,6 +210,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private attachRetryTimer: ReturnType<typeof setInterval> | undefined;
   private boundsSaveTimer: ReturnType<typeof setTimeout> | undefined;
   private unregisterPlayerHandlers: (() => void) | undefined;
+  private unregisterQueueOverlayBlocker: (() => void) | undefined;
 
   readonly activeNotification = this.notifications.activeNotification;
   private readonly fontSize = computed<number>(() => this.settings.settings().fontSize);
@@ -245,6 +248,9 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.unregisterQueueOverlayBlocker = this.chromeRegions.registerOverlayBlocker(() =>
+      this.playerActions.queueDrawerOpen(),
+    );
     this.wireCollectionActionHandlers();
     this.wirePlayerActionHandlers();
     this.wireSystemAndWindowEvents();
@@ -259,12 +265,20 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.boundsSaveTimer !== undefined) {
       clearTimeout(this.boundsSaveTimer);
     }
+    this.unregisterQueueOverlayBlocker?.();
     this.unregisterPlayerHandlers?.();
     this.collectionActions.clearHandlers();
+    this.lifetime.dispose();
     this.subs.unsubscribe();
   }
 
-  onRootLoaded(event: { object?: StyleTargetLike & { nativeViewProtected?: unknown; nativeView?: unknown } }): void {
+  onRootLoaded(event: {
+    object?: StyleTargetLike & {
+      nativeViewProtected?: unknown;
+      nativeView?: unknown;
+      getNativeWindow?: () => { windows?: { window?: unknown } } | undefined;
+    };
+  }): void {
     const rootView = event?.object;
     if (!rootView) return;
 
@@ -279,10 +293,12 @@ export class AppComponent implements OnInit, OnDestroy {
       const nativeEl = rootView.nativeViewProtected ?? rootView.nativeView;
       if (!nativeEl) return false;
       try {
-        const ok = win.attach(nativeEl);
+        const hostWindow = rootView.getNativeWindow?.()?.windows?.window;
+        const ok = win.attach(nativeEl, hostWindow);
         if (ok) {
           this.nativeAttached = true;
           this.applyInitialWindowPreferences(win);
+          this.chromeRegions.forceSync();
           this.logger?.info('Attached native desktop shell to visible host window.', 'AppComponent', 'onRootLoaded');
         }
         return ok;
@@ -535,13 +551,7 @@ export class AppComponent implements OnInit, OnDestroy {
         }),
       );
 
-      // Guaranteed graceful shutdown flush on any route (including /loading or /welcome)
-      this.subs.add(
-        this.desktopWindow.beforeClose$.subscribe(() => {
-          this.lifetime.performClosingTasks();
-          this.desktopWindow?.confirmClose();
-        }),
-      );
+      this.lifetime.initialize();
     }
 
     if (this.system) {
@@ -553,8 +563,11 @@ export class AppComponent implements OnInit, OnDestroy {
 
       this.subs.add(
         this.system.trayExitRequested$.subscribe(() => {
-          this.lifetime.performClosingTasks();
-          this.desktopWindow?.confirmClose();
+          try {
+            this.lifetime.performClosingTasks();
+          } finally {
+            this.desktopWindow?.confirmClose();
+          }
         }),
       );
 

@@ -38,6 +38,7 @@ import {
 } from '@dyad/ui';
 import { PlayerActionsService } from './player-actions.service';
 import { PlayerMediaHelperService } from './player-media-helper.service';
+import { DpWindowDragRegionDirective } from '../chrome/window-drag-region.directive';
 
 interface CoverQueueEntry {
   readonly track: TrackModel;
@@ -61,6 +62,7 @@ interface CoverQueueEntry {
     DpVirtualListComponent,
     DpPlaybackIndicatorComponent,
     DpWindowControlsComponent,
+    DpWindowDragRegionDirective,
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -82,21 +84,30 @@ interface CoverQueueEntry {
           </div>
         }
 
-        <!-- Floating Draggable Header Strip -->
-        @if (showHeaderOverlay()) {
-          <div class="dp-cp-header-strip">
-            <div
-              class="dp-cp-drag-area"
-              (pointerdown)="onHeaderDragPointerDown($event)"
-            >
+        <!-- Floating Draggable Header Strip (kept mounted so drag region stays live even when unhovered) -->
+        <div
+          class="dp-cp-header-strip"
+          [style.backgroundColor]="showHeaderOverlay() ? 'rgba(0, 0, 0, 0.56)' : 'transparent'"
+        >
+          <div
+            class="dp-cp-drag-area"
+            dpWindowDragRegion
+            [dpDragHeaderHeight]="36"
+            [dpDragHasMaximize]="false"
+            [dpDragRightReserve]="126"
+            [dpDragDisabled]="settingsState().miniPlayerLockPosition || activeSheet() !== 'none'"
+          >
+            @if (showHeaderOverlay()) {
               @if (settingsState().miniPlayerLockPosition) {
                 <dp-icon name="las la-lock" [size]="12" color="#ffffff" />
               }
               @if (settingsState().miniPlayerAlwaysOnTop) {
                 <dp-icon name="las la-thumbtack" [size]="12" [color]="accentColor()" />
               }
-            </div>
+            }
+          </div>
 
+          @if (showHeaderOverlay()) {
             <div class="dp-cp-header-actions">
               <div class="dp-btn dp-cp-hc-btn" (tap)="onSwitchToFullPlayer()">
                 <dp-icon name="las la-expand-arrows-alt" [size]="14" color="#ffffff" />
@@ -110,8 +121,8 @@ interface CoverQueueEntry {
                 />
               }
             </div>
-          </div>
-        }
+          }
+        </div>
 
         <!-- Hover / Pinned Song Info & Quick Overlay -->
         @if (showSongOverlay()) {
@@ -746,14 +757,6 @@ export class CoverPlayerComponent {
 
   isCurrentTrack(track: TrackModel): boolean {
     return this.currentTrack()?.path === track.path;
-  }
-
-  onHeaderDragPointerDown(event: { button?: number }): void {
-    if (event?.button !== undefined && event.button !== 0) return;
-    if (this.settingsState().miniPlayerLockPosition || this.activeSheet() !== 'none') {
-      return;
-    }
-    this.desktopWindow?.beginDragMove();
   }
 
   onContextMenuPointerUp(event: MasonPointerEventLike): void {

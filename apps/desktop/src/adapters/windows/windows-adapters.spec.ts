@@ -309,7 +309,15 @@ function createMockNativeNamespace() {
     SetMinimizeToTray: vi.fn(),
     SetPlayerMode: vi.fn(),
     GetWindowBoundsJson: vi.fn(() =>
-      JSON.stringify({ x: 100, y: 120, width: 1280, height: 800, isMaximized: false })
+      JSON.stringify({
+        x: 100,
+        y: 120,
+        width: 1280,
+        height: 800,
+        clientWidth: 1264,
+        clientHeight: 792,
+        isMaximized: false,
+      })
     ),
     SetWindowBounds: vi.fn(),
     SetMediaMetadataAsync: vi.fn(async () => {}),
@@ -544,8 +552,11 @@ describe('Windows native adapters', () => {
 
   it('WindowsDesktopWindowAdapter wires shell events, modes, and bounds', async () => {
     const win = new WindowsDesktopWindowAdapter();
-    expect(win.attach({ kind: 'root' })).toBe(true);
+    const fakeHostWindow = { kind: 'winui-window' };
+    expect(win.attach({ kind: 'root' }, fakeHostWindow)).toBe(true);
+    expect(mocks.shellMock.Attach).toHaveBeenCalledWith({ kind: 'root' }, fakeHostWindow);
     expect(win.getWindowSize()).toEqual({ width: 1280, height: 800 });
+    expect(win.getClientSize()).toEqual({ width: 1264, height: 792 });
 
     const boundsPromise = firstValueFrom(win.boundsChanged$.pipe(take(1)));
     const closePromise = firstValueFrom(win.beforeClose$.pipe(take(1)));
@@ -568,8 +579,25 @@ describe('Windows native adapters', () => {
       true
     );
 
-    win.setDragRegions([{ x: 0, y: 0, width: 800, height: 36 }]);
-    expect(mocks.shellMock.SetDragRectanglesJson).toHaveBeenCalled();
+    expect(win.usesNativeDragRegions).toBe(true);
+    win.setDragRegions(
+      [{ x: 240, y: 0, width: 520, height: 46 }],
+      [
+        { x: 0, y: 0, width: 240, height: 46 },
+        { x: 760, y: 0, width: 428, height: 46 },
+        { x: 1234, y: 0, width: 46, height: 46 },
+      ],
+      [{ x: 1188, y: 0, width: 46, height: 46 }]
+    );
+    expect(mocks.shellMock.SetDragRectanglesJson).toHaveBeenCalledWith(
+      JSON.stringify([{ x: 240, y: 0, width: 520, height: 46 }]),
+      JSON.stringify([
+        { x: 0, y: 0, width: 240, height: 46 },
+        { x: 760, y: 0, width: 428, height: 46 },
+        { x: 1234, y: 0, width: 46, height: 46 },
+      ]),
+      JSON.stringify([{ x: 1188, y: 0, width: 46, height: 46 }])
+    );
     win.dispose();
   });
 
@@ -617,6 +645,24 @@ describe('Windows native adapters', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(mocks.discordMock.ConnectAsync).toHaveBeenCalled();
     expect(mocks.discordMock.SetActivityAsync).toHaveBeenCalled();
+
+    // NativeScript .NET Task proxies only implement .then() (not .catch()): verify no synchronous TypeError.
+    const thenableOnly = <T>(val: T) =>
+      ({
+        then(onFulfilled?: (v: T) => unknown) {
+          onFulfilled?.(val);
+        },
+      }) as unknown as Promise<T>;
+    (mocks.shellMock.SetMediaMetadataAsync as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+      thenableOnly(undefined)
+    );
+    (mocks.discordMock.ClearActivityAsync as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+      thenableOnly(true)
+    );
+    expect(() =>
+      sys.setMediaMetadata({ title: 'Time', artist: 'Pink Floyd', album: 'DSOTM' })
+    ).not.toThrow();
+    expect(() => sys.clearDiscordPresence()).not.toThrow();
 
     sys.dispose();
   });

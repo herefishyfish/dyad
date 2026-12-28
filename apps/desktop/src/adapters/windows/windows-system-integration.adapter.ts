@@ -252,21 +252,21 @@ export class WindowsSystemIntegrationAdapter implements ISystemIntegration {
   }
 
   setMediaMetadata(metadata: MediaMetadataPayload): void {
-    void this.shell
-      .SetMediaMetadataAsync(
+    void Promise.resolve(
+      this.shell.SetMediaMetadataAsync(
         metadata.title ?? '',
         metadata.artist ?? '',
         metadata.album ?? '',
         metadata.artworkPath ?? null
       )
-      .catch(() => {
-        // Non-fatal SMTC metadata failure
-      });
+    ).catch(() => {
+      // Non-fatal SMTC metadata failure
+    });
   }
 
   clearMediaMetadata(): void {
     this.shell.SetMediaPlaybackState('stopped', 0, 0, 1);
-    void this.shell.SetMediaMetadataAsync('', '', '', null).catch(() => {});
+    void Promise.resolve(this.shell.SetMediaMetadataAsync('', '', '', null)).catch(() => {});
   }
 
   setMediaPlaybackState(
@@ -309,7 +309,7 @@ export class WindowsSystemIntegrationAdapter implements ISystemIntegration {
     if (!rpc) {
       return;
     }
-    void rpc.ClearActivityAsync().catch(() => {});
+    void Promise.resolve(rpc.ClearActivityAsync()).catch(() => {});
   }
 
   consumeInitialFiles(): string[] {

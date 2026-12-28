@@ -101,10 +101,14 @@ export interface NativeDesktopShell {
   add_FilesOpened(handler: (sender: unknown, pathsJson: string) => void): void;
   remove_FilesOpened(handler: (sender: unknown, pathsJson: string) => void): void;
 
-  Attach(rootFrameworkElement: unknown): boolean;
+  Attach(rootFrameworkElement: unknown, hostWindow?: unknown): boolean;
   GetRasterizationScale(): number;
   SetTitleBarMode(useSystemTitleBar: boolean): void;
-  SetDragRectanglesJson(dragRectsJson: string, passthroughRectsJson?: string | null): void;
+  SetDragRectanglesJson(
+    dragRectsJson: string,
+    passthroughRectsJson?: string | null,
+    maximizeRectsJson?: string | null
+  ): void;
   BeginDragMove(): void;
   Minimize(): void;
   IsMaximized(): boolean;

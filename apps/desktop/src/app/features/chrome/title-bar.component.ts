@@ -32,6 +32,7 @@ import {
   getPointerClientPoint,
 } from '@dyad/ui';
 import { DyadDialogService } from '../dialogs/dyad-dialog.service';
+import { DpWindowDragRegionDirective } from './window-drag-region.directive';
 
 /**
  * Custom frameless Dyad titlebar (`46px` height, `flex-shrink: 0`) with:
@@ -44,7 +45,7 @@ import { DyadDialogService } from '../dialogs/dyad-dialog.service';
 @Component({
   selector: 'dp-title-bar',
   standalone: true,
-  imports: [DpIconComponent, DpIconButtonComponent, DpWindowControlsComponent],
+  imports: [DpIconComponent, DpIconButtonComponent, DpWindowControlsComponent, DpWindowDragRegionDirective],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -80,8 +81,9 @@ import { DyadDialogService } from '../dialogs/dyad-dialog.service';
 
       <!-- Draggable empty window titlebar area -->
       <div
+        dpWindowDragRegion
+        [dpDragHasMaximize]="showMaximizeSignal()"
         style="flex-grow: 1; height: 46; background-color: transparent;"
-        (pointerdown)="onDragRegionPointerDown($event)"
       ></div>
 
       <!-- Right actions: Switch player, Main menu, Window controls -->
@@ -179,13 +181,6 @@ export class TitleBarComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.sub.unsubscribe();
-  }
-
-  onDragRegionPointerDown(event: MasonPointerEventLike): void {
-    if (event?.button !== undefined && event.button !== 0) {
-      return;
-    }
-    this.desktopWindow?.beginDragMove();
   }
 
   onBackPressed(): void {

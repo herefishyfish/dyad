@@ -23,20 +23,33 @@ namespace Dyad.Native
         private const int OpPing = 3;
         private const int OpPong = 4;
 
+        private static readonly Lazy<DyadDiscordRpc> s_instance =
+            new Lazy<DyadDiscordRpc>(() => new DyadDiscordRpc(), LazyThreadSafetyMode.ExecutionAndPublication);
+
         private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private NamedPipeClientStream _pipe;
         private string _clientId = string.Empty;
         private DateTime _nextRetryUtc = DateTime.MinValue;
         private int _backoffSeconds = 2;
-        private bool _disposed;
+        private int _disposed;
 
-        public static DyadDiscordRpc Instance { get; } = new DyadDiscordRpc();
+        public static DyadDiscordRpc Instance => s_instance.Value;
+
+        public static void DisposeIfCreated()
+        {
+            if (s_instance.IsValueCreated)
+            {
+                s_instance.Value.Dispose();
+            }
+        }
+
+        private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
         public bool IsConnected => _pipe != null && _pipe.IsConnected;
 
         public async Task<bool> ConnectAsync(string clientId)
         {
-            if (_disposed || string.IsNullOrWhiteSpace(clientId))
+            if (IsDisposed || string.IsNullOrWhiteSpace(clientId))
             {
                 return false;
             }
@@ -63,7 +76,7 @@ namespace Dyad.Native
             double startTimestampSec = 0,
             double endTimestampSec = 0)
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 return false;
             }
@@ -150,7 +163,7 @@ namespace Dyad.Native
 
         public async Task<bool> ClearActivityAsync()
         {
-            if (_disposed || !IsConnected)
+            if (IsDisposed || !IsConnected)
             {
                 return false;
             }
@@ -183,27 +196,49 @@ namespace Dyad.Native
 
         public void Disconnect()
         {
-            _ioLock.Wait();
-            try
+            if (IsDisposed)
             {
                 DisconnectLocked();
+                return;
             }
-            finally
+
+            if (_ioLock.Wait(0))
             {
-                _ioLock.Release();
+                try
+                {
+                    DisconnectLocked();
+                }
+                finally
+                {
+                    try { _ioLock.Release(); } catch (ObjectDisposedException) { }
+                }
+            }
+            else
+            {
+                // Close the active pipe without blocking the caller (e.g. UI thread shutdown).
+                DisconnectLocked();
             }
         }
 
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
-            _disposed = true;
-            Disconnect();
-            _ioLock.Dispose();
+            // Close pipe immediately without blocking on _ioLock (which an in-flight pipe connect/read may hold).
+            DisconnectLocked();
+            if (_ioLock.Wait(0))
+            {
+                try
+                {
+                    _ioLock.Dispose();
+                }
+                catch
+                {
+                }
+            }
         }
 
         private async Task<bool> EnsureConnectedLockedAsync()
@@ -349,16 +384,16 @@ namespace Dyad.Native
 
         private void DisconnectLocked()
         {
-            if (_pipe != null)
+            NamedPipeClientStream pipe = Interlocked.Exchange(ref _pipe, null);
+            if (pipe != null)
             {
                 try
                 {
-                    _pipe.Dispose();
+                    pipe.Dispose();
                 }
                 catch
                 {
                 }
-                _pipe = null;
             }
         }
 
