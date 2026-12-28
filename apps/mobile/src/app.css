@@ -1,6 +1,14 @@
 @import '../../../libs/ui/src/styles/dyad-tokens.css';
 
-/* Mobile-first touch-optimized MasonKit CSS (no :root, no ::before/::after, no :nth-child, no transition) */
+/* ============================================================================
+ * Dyad Mobile Experience Layer — Touch-Optimized MasonKit Stylesheet
+ * Rules strictly enforced:
+ *  - NO :root, NO ::before / ::after, NO :nth-child, NO transition / transition-*
+ *  - NO forward-referenced CSS variables
+ *  - Explicit background-color: transparent on interactive divs
+ *  - flex-shrink: 0 on fixed chrome containers
+ *  - All colors driven by --dp-* / --theme-* tokens (zero hardcoded dark hex)
+ * ============================================================================ */
 
 dp-mobile-shell,
 dp-mobile-library,
@@ -23,16 +31,22 @@ dp-mobile-remote-sheet {
   width: 100%;
   height: 100%;
   position: relative;
+  background-color: var(--dp-surface-0);
+  color: var(--dp-text-primary);
 }
 
+/* Top App Bar (56dp unified mobile chrome, balanced without double safe-area padding) */
 .m-top-bar {
   display: flex;
   flex-direction: row;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  padding: 12 16;
+  height: 56;
+  padding: 0 12 0 16;
+  background-color: var(--dp-surface-2);
   border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
 }
 
 .m-top-brand {
@@ -42,25 +56,34 @@ dp-mobile-remote-sheet {
   gap: 10;
 }
 
-.m-top-logo {
+.m-top-logo-wrap {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28;
-  height: 28;
+  width: 30;
+  height: 30;
   border-radius: 8;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.m-top-logo-img {
+  width: 26;
+  height: 26;
+  flex-shrink: 0;
 }
 
 .m-top-title {
   font-size: 18;
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .m-top-actions {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 4;
+  gap: 2;
 }
 
 .m-icon-touch {
@@ -70,7 +93,12 @@ dp-mobile-remote-sheet {
   width: 44;
   height: 44;
   border-radius: 22;
+  flex-shrink: 0;
   background-color: transparent;
+}
+
+.m-icon-touch-active {
+  background-color: var(--dp-accent-subtle);
 }
 
 .m-content {
@@ -89,15 +117,28 @@ dp-mobile-remote-sheet {
   min-height: 0;
 }
 
+/* Segmented Library Control (framed pill track) */
 .m-segment-bar {
   display: flex;
   flex-direction: row;
   flex-shrink: 0;
   align-items: center;
-  justify-content: space-around;
-  padding: 10 12;
-  gap: 8;
+  padding: 10 14;
   border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
+}
+
+.m-segment-track {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  padding: 3;
+  gap: 4;
+  border-radius: 22;
+  border-width: 1;
+  background-color: var(--dp-surface-1);
+  border-color: var(--dp-border-subtle);
 }
 
 .m-segment-pill {
@@ -105,7 +146,8 @@ dp-mobile-remote-sheet {
   align-items: center;
   justify-content: center;
   flex-grow: 1;
-  padding: 8 10;
+  height: 36;
+  padding: 0 10;
   border-radius: 18;
   background-color: transparent;
 }
@@ -123,7 +165,7 @@ dp-mobile-remote-sheet {
 }
 
 .m-grid-pad {
-  padding: 12;
+  padding: 12 12 8 12;
 }
 
 .m-scroll-fill {
@@ -139,6 +181,7 @@ dp-mobile-remote-sheet {
   padding: 8 0 24 0;
 }
 
+/* Album Grid Cards */
 .m-album-card {
   display: flex;
   flex-direction: column;
@@ -147,7 +190,9 @@ dp-mobile-remote-sheet {
   padding: 8;
   gap: 6;
   border-radius: 14;
-  background-color: #161822;
+  border-width: 1;
+  background-color: var(--dp-surface-2);
+  border-color: var(--dp-border-subtle);
 }
 
 .m-album-art {
@@ -157,6 +202,8 @@ dp-mobile-remote-sheet {
   width: 100%;
   height: 156;
   border-radius: 10;
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -170,6 +217,7 @@ dp-mobile-remote-sheet {
 .m-card-title {
   font-size: 13;
   font-weight: 700;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -177,11 +225,13 @@ dp-mobile-remote-sheet {
 
 .m-card-sub {
   font-size: 11;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* Entity & Track List Rows */
 .m-entity-row {
   display: flex;
   flex-direction: row;
@@ -196,10 +246,14 @@ dp-mobile-remote-sheet {
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: 0 6 0 16;
+  padding: 0 4 0 12;
   gap: 4;
   width: 100%;
   background-color: transparent;
+}
+
+.m-track-row-active {
+  background-color: var(--dp-accent-subtle);
 }
 
 .m-track-row-main {
@@ -209,7 +263,7 @@ dp-mobile-remote-sheet {
   flex-grow: 1;
   min-width: 0;
   gap: 12;
-  padding: 8 0;
+  padding: 8 4;
   background-color: transparent;
 }
 
@@ -217,9 +271,9 @@ dp-mobile-remote-sheet {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38;
+  width: 44;
   height: 44;
-  border-radius: 19;
+  border-radius: 22;
   flex-shrink: 0;
   background-color: transparent;
 }
@@ -232,7 +286,9 @@ dp-mobile-remote-sheet {
   justify-content: center;
   gap: 8;
   padding: 8 16;
+  background-color: var(--dp-surface-1);
   border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
 }
 
 .m-pull-text {
@@ -247,6 +303,8 @@ dp-mobile-remote-sheet {
   width: 44;
   height: 44;
   border-radius: 22;
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
   flex-shrink: 0;
 }
 
@@ -260,9 +318,11 @@ dp-mobile-remote-sheet {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40;
-  height: 40;
+  width: 42;
+  height: 42;
   border-radius: 10;
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
   flex-shrink: 0;
 }
 
@@ -273,13 +333,16 @@ dp-mobile-remote-sheet {
   width: 44;
   height: 44;
   border-radius: 8;
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
   flex-shrink: 0;
   overflow: hidden;
 }
 
 .m-track-num {
-  width: 24;
-  font-size: 13;
+  width: 26;
+  font-size: 12;
+  font-weight: 600;
   text-align: center;
   flex-shrink: 0;
 }
@@ -302,13 +365,18 @@ dp-mobile-remote-sheet {
 
 .m-row-sub {
   font-size: 12;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .m-row-dur {
-  font-size: 12;
+  font-size: 11;
+  font-weight: 500;
+  min-width: 38;
+  text-align: right;
+  letter-spacing: 0.02em;
   flex-shrink: 0;
 }
 
@@ -318,33 +386,39 @@ dp-mobile-remote-sheet {
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  padding: 8 16;
+  padding: 10 16;
   border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
 }
 
+/* Album / Artist / Genre / Playlist Detail Hero */
 .m-drill-hero {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  padding: 10 14 12 14;
-  gap: 10;
+  padding: 12 16 14 16;
+  gap: 12;
+  background-color: var(--dp-surface-1);
   border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
 }
 
 .m-drill-hero-top {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10;
+  gap: 12;
 }
 
 .m-drill-art {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 64;
-  height: 64;
-  border-radius: 10;
+  width: 78;
+  height: 78;
+  border-radius: 12;
+  border-width: 1;
+  border-color: var(--dp-border-default);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -363,8 +437,8 @@ dp-mobile-remote-sheet {
 
 .m-drill-m3-btn {
   flex-grow: 1;
-  height: 42;
-  border-radius: 21;
+  height: 44;
+  border-radius: 22;
   font-size: 13;
   font-weight: 700;
 }
@@ -388,8 +462,8 @@ dp-mobile-remote-sheet {
 
 .m-search-bar {
   width: 100%;
-  height: 52;
-  font-size: 15;
+  height: 48;
+  font-size: 14;
 }
 
 .m-switch-row {
@@ -398,12 +472,14 @@ dp-mobile-remote-sheet {
   align-items: center;
   justify-content: space-between;
   gap: 12;
+  min-height: 44;
   padding: 2 0;
 }
 
 .m-switch-label {
   flex-grow: 1;
   font-size: 13;
+  font-weight: 500;
 }
 
 .m-switch-control {
@@ -415,22 +491,6 @@ dp-mobile-remote-sheet {
   height: 36;
 }
 
-.m-shuffle-pill {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6;
-  padding: 9 14;
-  border-radius: 20;
-  border-width: 1;
-  background-color: #1e2230;
-}
-
-.m-shuffle-pill-text {
-  font-size: 13;
-  font-weight: 700;
-}
-
 .m-drill-bar {
   display: flex;
   flex-direction: row;
@@ -438,7 +498,9 @@ dp-mobile-remote-sheet {
   align-items: center;
   padding: 10 14;
   gap: 10;
+  background-color: var(--dp-surface-1);
   border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
 }
 
 .m-drill-meta {
@@ -446,12 +508,13 @@ dp-mobile-remote-sheet {
   flex-direction: column;
   flex-grow: 1;
   min-width: 0;
-  gap: 2;
+  gap: 3;
 }
 
 .m-drill-title {
-  font-size: 17;
+  font-size: 18;
   font-weight: 700;
+  letter-spacing: -0.015em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -459,6 +522,7 @@ dp-mobile-remote-sheet {
 
 .m-drill-sub {
   font-size: 12;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -469,24 +533,25 @@ dp-mobile-remote-sheet {
   flex-direction: row;
   align-items: center;
   gap: 6;
-  padding: 8 14;
-  border-radius: 18;
+  height: 38;
+  padding: 0 16;
+  border-radius: 19;
   flex-shrink: 0;
 }
 
 .m-play-pill-text {
-  color: #ffffff;
   font-size: 13;
   font-weight: 700;
 }
 
+/* Empty States */
 .m-empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   flex-grow: 1;
-  padding: 32 24;
+  padding: 36 28;
   gap: 14;
 }
 
@@ -494,14 +559,18 @@ dp-mobile-remote-sheet {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 84;
-  height: 84;
-  border-radius: 42;
+  width: 80;
+  height: 80;
+  border-radius: 40;
+  border-width: 1;
+  background-color: var(--dp-surface-2);
+  border-color: var(--dp-border-subtle);
 }
 
 .m-empty-title {
   font-size: 18;
   font-weight: 700;
+  letter-spacing: -0.015em;
   text-align: center;
 }
 
@@ -514,14 +583,23 @@ dp-mobile-remote-sheet {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  padding: 12 16;
+  padding: 10 14;
   border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
 }
 
 .m-section-label {
-  font-size: 11;
+  font-size: 10;
   font-weight: 700;
+  letter-spacing: 0.08em;
   padding: 14 16 6 16;
+}
+
+.m-settings-section-label {
+  font-size: 10;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 10 4 4 4;
 }
 
 .m-playlist-toolbar {
@@ -532,23 +610,27 @@ dp-mobile-remote-sheet {
   gap: 10;
   padding: 12 16;
   border-bottom-width: 1;
+  border-bottom-color: var(--dp-border-subtle);
 }
 
 .m-text-input {
   flex-grow: 1;
-  height: 38;
+  height: 42;
   padding: 0 12;
-  border-radius: 8;
-  background-color: #242424;
-  color: #ffffff;
+  border-radius: 10;
+  border-width: 1;
+  border-color: var(--dp-border-default);
+  background-color: var(--theme-search-box);
+  color: var(--dp-text-primary);
   font-size: 14;
 }
 
+/* Settings Cards & Controls */
 .m-settings-inner {
   display: flex;
   flex-direction: column;
   padding: 8 16 32 16;
-  gap: 10;
+  gap: 8;
 }
 
 .m-card {
@@ -556,13 +638,21 @@ dp-mobile-remote-sheet {
   flex-direction: column;
   padding: 14;
   gap: 12;
-  border-radius: 12;
+  border-radius: 14;
   border-width: 1;
+  background-color: var(--dp-surface-2);
+  border-color: var(--dp-border-subtle);
 }
 
 .m-card-heading {
   font-size: 14;
   font-weight: 700;
+}
+
+.m-hairline {
+  width: 100%;
+  height: 1;
+  background-color: var(--dp-border-subtle);
 }
 
 .m-theme-grid {
@@ -577,7 +667,8 @@ dp-mobile-remote-sheet {
   flex-direction: row;
   align-items: center;
   gap: 8;
-  padding: 7 10;
+  height: 36;
+  padding: 0 12;
   border-radius: 10;
   border-width: 1;
   background-color: transparent;
@@ -587,6 +678,7 @@ dp-mobile-remote-sheet {
   width: 14;
   height: 14;
   border-radius: 7;
+  flex-shrink: 0;
 }
 
 .m-theme-name {
@@ -597,7 +689,7 @@ dp-mobile-remote-sheet {
 .m-toggle-list {
   display: flex;
   flex-direction: column;
-  gap: 10;
+  gap: 4;
 }
 
 .m-action-row {
@@ -605,7 +697,8 @@ dp-mobile-remote-sheet {
   flex-direction: row;
   align-items: center;
   gap: 12;
-  padding: 6 0;
+  min-height: 44;
+  padding: 4 0;
   background-color: transparent;
 }
 
@@ -617,14 +710,19 @@ dp-mobile-remote-sheet {
 }
 
 .m-lang-pill {
-  padding: 6 10;
-  border-radius: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34;
+  padding: 6 12;
+  border-radius: 17;
   border-width: 1;
   background-color: transparent;
 }
 
 .m-lang-text {
   font-size: 12;
+  font-weight: 600;
 }
 
 /* Floating Compact Mini-Player Card */
@@ -632,7 +730,7 @@ dp-mobile-remote-sheet {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  padding: 6 10;
+  padding: 6 12 8 12;
 }
 
 .m-mini-player {
@@ -640,14 +738,16 @@ dp-mobile-remote-sheet {
   flex-direction: column;
   flex-shrink: 0;
   border-width: 1;
-  border-radius: 14;
+  border-radius: 16;
+  background-color: var(--dp-surface-2);
+  border-color: var(--dp-border-default);
   overflow: hidden;
 }
 
 .m-mini-progress-track {
   width: 100%;
   height: 3;
-  background-color: #262a38;
+  background-color: var(--theme-slider-background);
 }
 
 .m-mini-progress-fill {
@@ -658,7 +758,7 @@ dp-mobile-remote-sheet {
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: 7 10;
+  padding: 7 8 7 10;
   gap: 6;
 }
 
@@ -678,7 +778,9 @@ dp-mobile-remote-sheet {
   justify-content: center;
   width: 44;
   height: 44;
-  border-radius: 9;
+  border-radius: 10;
+  border-width: 1;
+  border-color: var(--dp-border-subtle);
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -692,6 +794,7 @@ dp-mobile-remote-sheet {
 .m-mini-title {
   font-size: 13;
   font-weight: 700;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -699,6 +802,7 @@ dp-mobile-remote-sheet {
 
 .m-mini-artist {
   font-size: 11;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -708,18 +812,42 @@ dp-mobile-remote-sheet {
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 2;
   flex-shrink: 0;
 }
 
-/* Bottom Navigation Bar */
+.m-mini-play-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44;
+  height: 44;
+  border-radius: 22;
+  flex-shrink: 0;
+  background-color: transparent;
+}
+
+.m-mini-play-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36;
+  height: 36;
+  border-radius: 18;
+}
+
+/* Bottom 4-Tab Navigation Bar */
 .m-bottom-nav {
   display: flex;
   flex-direction: row;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-around;
-  height: 60;
+  height: 62;
+  padding: 4 8;
+  background-color: var(--dp-surface-2);
   border-top-width: 1;
+  border-top-color: var(--dp-border-subtle);
 }
 
 .m-nav-item {
@@ -733,12 +861,22 @@ dp-mobile-remote-sheet {
   background-color: transparent;
 }
 
+.m-nav-icon-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52;
+  height: 30;
+  border-radius: 15;
+  background-color: transparent;
+}
+
 .m-nav-label {
   font-size: 11;
   font-weight: 600;
 }
 
-/* Full-Screen Now Playing Touch Sheet */
+/* Full-Screen Now Playing Touch Sheet with Ambient Backdrop */
 .m-np-overlay {
   position: absolute;
   top: 0;
@@ -747,7 +885,32 @@ dp-mobile-remote-sheet {
   bottom: 0;
   display: flex;
   flex-direction: column;
-  padding: 6 20 20 20;
+  background-color: var(--dp-surface-0);
+  overflow: hidden;
+}
+
+.m-np-ambient {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 62%;
+}
+
+.m-np-scrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.m-np-foreground {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 8 20 20 20;
   gap: 10;
 }
 
@@ -761,10 +924,10 @@ dp-mobile-remote-sheet {
 }
 
 .m-np-grabber {
-  width: 38;
+  width: 40;
   height: 4;
   border-radius: 2;
-  background-color: #3e455c;
+  background-color: var(--dp-border-strong);
 }
 
 .m-np-header {
@@ -779,17 +942,28 @@ dp-mobile-remote-sheet {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2;
+  gap: 4;
 }
 
 .m-np-header-title {
-  font-size: 11;
+  font-size: 10;
   font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.m-np-quality-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2 8;
+  border-radius: 10;
+  border-width: 1;
 }
 
 .m-np-quality-badge {
   font-size: 10;
   font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .m-np-stage {
@@ -807,7 +981,9 @@ dp-mobile-remote-sheet {
   justify-content: center;
   width: 280;
   height: 280;
-  border-radius: 18;
+  border-radius: 20;
+  border-width: 1;
+  border-color: var(--dp-border-default);
   overflow: hidden;
 }
 
@@ -825,18 +1001,25 @@ dp-mobile-remote-sheet {
 .m-np-lyrics-box {
   display: flex;
   flex-direction: column;
-  gap: 10;
-  padding: 12 8;
+  gap: 12;
+  padding: 16 10;
 }
 
 .m-lyric-line {
-  padding: 4 0;
+  padding: 6 8;
+  border-radius: 10;
   background-color: transparent;
 }
 
 .m-lyric-text {
   font-size: 16;
   font-weight: 600;
+  text-align: center;
+}
+
+.m-lyric-text-active {
+  font-size: 18;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -849,6 +1032,13 @@ dp-mobile-remote-sheet {
   font-size: 14;
   text-align: center;
   padding: 40 0;
+}
+
+.m-np-meta-block {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 4;
 }
 
 .m-np-meta-row {
@@ -865,12 +1055,13 @@ dp-mobile-remote-sheet {
   flex-direction: column;
   flex-grow: 1;
   min-width: 0;
-  gap: 2;
+  gap: 3;
 }
 
 .m-np-title {
-  font-size: 20;
+  font-size: 22;
   font-weight: 700;
+  letter-spacing: -0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -878,6 +1069,7 @@ dp-mobile-remote-sheet {
 
 .m-np-artist {
   font-size: 14;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -887,6 +1079,10 @@ dp-mobile-remote-sheet {
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: center;
+  width: 44;
+  height: 44;
+  border-radius: 22;
   flex-shrink: 0;
 }
 
@@ -899,6 +1095,7 @@ dp-mobile-remote-sheet {
 
 .m-np-album {
   font-size: 12;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -909,6 +1106,7 @@ dp-mobile-remote-sheet {
   flex-direction: column;
   flex-shrink: 0;
   gap: 4;
+  padding-top: 2;
 }
 
 .m-np-times {
@@ -919,6 +1117,13 @@ dp-mobile-remote-sheet {
 
 .m-time-text {
   font-size: 11;
+  font-weight: 600;
+  min-width: 42;
+  letter-spacing: 0.03em;
+}
+
+.m-time-text-right {
+  text-align: right;
 }
 
 .m-np-controls {
@@ -926,17 +1131,29 @@ dp-mobile-remote-sheet {
   flex-direction: row;
   flex-shrink: 0;
   align-items: center;
-  justify-content: space-around;
-  padding: 8 0;
+  justify-content: space-between;
+  padding: 6 6;
+}
+
+.m-np-transport-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48;
+  height: 48;
+  border-radius: 24;
+  flex-shrink: 0;
+  background-color: transparent;
 }
 
 .m-np-play-circle {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 64;
-  height: 64;
-  border-radius: 32;
+  width: 66;
+  height: 66;
+  border-radius: 33;
+  flex-shrink: 0;
 }
 
 .m-np-actions {
@@ -945,16 +1162,21 @@ dp-mobile-remote-sheet {
   flex-shrink: 0;
   align-items: center;
   justify-content: space-around;
-  padding-top: 6;
+  padding-top: 4;
+  gap: 8;
 }
 
 .m-np-action-btn {
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: center;
+  height: 40;
+  padding: 0 14;
   gap: 6;
-  padding: 8 12;
-  border-radius: 16;
+  border-radius: 20;
+  border-width: 1;
+  border-color: transparent;
   background-color: transparent;
 }
 
@@ -990,8 +1212,12 @@ dp-mobile-remote-sheet {
 }
 
 .m-preset-pill {
-  padding: 5 10;
-  border-radius: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32;
+  padding: 5 12;
+  border-radius: 16;
   border-width: 1;
   background-color: transparent;
 }
@@ -1031,6 +1257,7 @@ dp-mobile-remote-sheet {
 .m-eq-db,
 .m-eq-freq {
   font-size: 10;
+  font-weight: 600;
 }
 
 /* Crossfade & Watched Folders in Settings */
@@ -1040,7 +1267,7 @@ dp-mobile-remote-sheet {
   align-items: center;
   justify-content: space-between;
   gap: 8;
-  padding: 2 0;
+  padding: 4 0;
 }
 
 .m-crossfade-pills {
@@ -1062,8 +1289,9 @@ dp-mobile-remote-sheet {
   align-items: center;
   gap: 8;
   padding: 8 10;
-  border-radius: 8;
+  border-radius: 10;
   border-width: 1;
+  background-color: var(--dp-surface-1);
 }
 
 .m-folder-path {
@@ -1079,9 +1307,9 @@ dp-mobile-remote-sheet {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28;
-  height: 28;
-  border-radius: 14;
+  width: 34;
+  height: 34;
+  border-radius: 17;
   flex-shrink: 0;
   background-color: transparent;
 }
@@ -1121,7 +1349,8 @@ dp-mobile-remote-sheet {
   flex-direction: row;
   align-items: center;
   gap: 14;
-  padding: 12 6;
+  min-height: 46;
+  padding: 10 8;
   border-radius: 10;
   background-color: transparent;
 }
@@ -1147,7 +1376,8 @@ dp-mobile-remote-sheet {
   flex-direction: row;
   align-items: center;
   gap: 10;
-  padding: 8 6;
+  min-height: 40;
+  padding: 6 6;
   border-radius: 8;
   background-color: transparent;
 }
@@ -1172,6 +1402,7 @@ dp-mobile-remote-sheet {
   bottom: 0;
   display: flex;
   flex-direction: column;
+  background-color: var(--dp-surface-0);
 }
 
 .m-remote-header-left {
@@ -1186,6 +1417,7 @@ dp-mobile-remote-sheet {
 .m-remote-title {
   font-size: 16;
   font-weight: 700;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1205,7 +1437,7 @@ dp-mobile-remote-sheet {
   width: 100%;
   height: 4;
   border-radius: 2;
-  background-color: #262a38;
+  background-color: var(--theme-slider-background);
   margin-top: 4;
 }
 
@@ -1225,6 +1457,7 @@ dp-mobile-remote-sheet {
   align-items: center;
   justify-content: center;
   flex-grow: 1;
+  min-height: 44;
   padding: 10 10;
   border-radius: 12;
   border-width: 1;
@@ -1237,7 +1470,7 @@ dp-mobile-remote-sheet {
 }
 
 .m-remote-error {
-  color: #f87171;
+  color: var(--dp-danger);
   font-size: 12;
   font-weight: 600;
 }
@@ -1246,9 +1479,9 @@ dp-mobile-remote-sheet {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40;
-  height: 40;
-  border-radius: 20;
+  width: 44;
+  height: 44;
+  border-radius: 22;
   flex-shrink: 0;
   background-color: transparent;
 }

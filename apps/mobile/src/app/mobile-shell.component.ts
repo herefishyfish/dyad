@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import { Application, isAndroid } from '@nativescript/core';
 import {
+  DYAD_MOTION_DURATION,
+  DYAD_MOTION_GESTURE,
   DpIconComponent,
   DpModalHostComponent,
   DpNotificationBarComponent,
@@ -22,11 +24,13 @@ import { MobileAppStateService, MobileNavTab } from './mobile-app-state.service'
 import { MobileEqualizerSheetComponent } from './mobile-equalizer-sheet.component';
 import { MobileLibraryComponent } from './mobile-library.component';
 import {
+  animatePillIndicatorIn,
   animateSlideFadeIn,
   animateSnapBack,
   animateTapBounce,
   animateTrackSwipeTransition,
   measureNativeRect,
+  resolveTrackSwipeDirection,
   setNativeDragTransform,
 } from './mobile-motion';
 import { MobileNowPlayingSheetComponent } from './mobile-now-playing-sheet.component';
@@ -55,31 +59,53 @@ import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.compone
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="m-shell" [style.backgroundColor]="state.mainBg()" [style.color]="state.primaryText()">
+    <div class="m-shell" [style.backgroundColor]="state.surface0()" [style.color]="state.primaryText()">
       <!-- Top App Bar -->
       <header
         class="m-top-bar"
-        [style.backgroundColor]="state.headerBg()"
+        [style.backgroundColor]="state.surface2()"
         [style.borderBottomColor]="state.borderColor()"
       >
         <div class="m-top-brand">
-          <img [src]="brandMarkSrc" style="width: 26; height: 26; flex-shrink: 0;" />
+          <div class="m-top-logo-wrap">
+            <img class="m-top-logo-img" [src]="brandMarkSrc" />
+          </div>
           <span class="m-top-title dp-font-brand" [style.color]="state.primaryText()">{{ headerTitle() }}</span>
         </div>
 
         <div class="m-top-actions">
-          <div class="dp-btn m-icon-touch" (tap)="state.remoteOpen.set(true)">
+          <div
+            class="dp-btn m-icon-touch"
+            [style.backgroundColor]="state.remoteLibrary.connectionStatus() === 'connected' ? state.accentSubtle() : 'transparent'"
+            (tap)="tapControl($event); state.remoteOpen.set(true)"
+          >
             <dp-icon
               name="las la-cloud"
               [size]="20"
               [color]="state.remoteLibrary.connectionStatus() === 'connected' ? state.accentColor() : state.secondaryText()"
             />
           </div>
-          <div class="dp-btn m-icon-touch" (tap)="state.equalizerOpen.set(true)">
-            <dp-icon name="las la-sliders-h" [size]="20" [color]="state.equalizer.isEnabled() ? state.accentColor() : state.secondaryText()" />
+          <div
+            class="dp-btn m-icon-touch"
+            [style.backgroundColor]="state.equalizer.isEnabled() ? state.accentSubtle() : 'transparent'"
+            (tap)="tapControl($event); state.equalizerOpen.set(true)"
+          >
+            <dp-icon
+              name="las la-sliders-h"
+              [size]="20"
+              [color]="state.equalizer.isEnabled() ? state.accentColor() : state.secondaryText()"
+            />
           </div>
-          <div class="dp-btn m-icon-touch" (tap)="state.scanLibraryAsync(false)">
-            <dp-icon name="las la-sync" [size]="20" [color]="state.indexer.isIndexing() ? state.accentColor() : state.secondaryText()" />
+          <div
+            class="dp-btn m-icon-touch"
+            [style.backgroundColor]="state.indexer.isIndexing() ? state.accentSubtle() : 'transparent'"
+            (tap)="tapControl($event); state.scanLibraryAsync(false)"
+          >
+            <dp-icon
+              name="las la-sync"
+              [size]="20"
+              [color]="state.indexer.isIndexing() ? state.accentColor() : state.secondaryText()"
+            />
           </div>
         </div>
       </header>
@@ -116,9 +142,13 @@ import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.compone
 
       <!-- Floating Compact Mini-Player Card -->
       @if (currentTrack(); as track) {
-        <div class="m-mini-wrap" #miniWrap [style.backgroundColor]="state.mainBg()">
-          <div class="m-mini-player" [style.backgroundColor]="state.footerBg()" [style.borderColor]="state.borderColor()">
-            <div class="m-mini-progress-track">
+        <div class="m-mini-wrap" #miniWrap [style.backgroundColor]="state.surface0()">
+          <div
+            class="m-mini-player"
+            [style.backgroundColor]="state.surface2()"
+            [style.borderColor]="state.borderDefault()"
+          >
+            <div class="m-mini-progress-track" [style.backgroundColor]="state.sliderTrackBg()">
               <div
                 class="m-mini-progress-fill"
                 [style.width.%]="playbackState().progress.progressPercent"
@@ -133,7 +163,12 @@ import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.compone
                 (tap)="openNowPlayingSheet()"
                 (pan)="onMiniPlayerPan($event)"
               >
-                <div class="m-mini-thumb" #miniThumb [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
+                <div
+                  class="m-mini-thumb"
+                  #miniThumb
+                  [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)"
+                  [style.borderColor]="state.borderColor()"
+                >
                   @if (track.artworkId) {
                     <img class="m-mini-img" [src]="track.artworkId" />
                   } @else {
@@ -148,13 +183,19 @@ import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.compone
 
               <div class="m-mini-controls">
                 <div class="dp-btn m-icon-touch" (tap)="skipMiniAnimated('previous', $event)">
-                  <dp-icon name="las la-step-backward" [size]="20" [color]="state.secondaryText()" />
+                  <dp-icon name="las la-step-backward" [size]="19" [color]="state.secondaryText()" />
                 </div>
-                <div class="dp-btn m-icon-touch" (tap)="tapControl($event); state.playback.togglePlaybackAsync()">
-                  <dp-icon [name]="playbackState().canPause ? 'las la-pause' : 'las la-play'" [size]="22" [color]="state.primaryText()" />
+                <div class="dp-btn m-mini-play-btn" (tap)="tapControl($event); state.playback.togglePlaybackAsync()">
+                  <div class="m-mini-play-circle" [style.backgroundColor]="state.accentSoft()">
+                    <dp-icon
+                      [name]="playbackState().canPause ? 'las la-pause' : 'las la-play'"
+                      [size]="19"
+                      [color]="state.accentColor()"
+                    />
+                  </div>
                 </div>
                 <div class="dp-btn m-icon-touch" (tap)="skipMiniAnimated('next', $event)">
-                  <dp-icon name="las la-step-forward" [size]="20" [color]="state.primaryText()" />
+                  <dp-icon name="las la-step-forward" [size]="19" [color]="state.primaryText()" />
                 </div>
               </div>
             </div>
@@ -165,16 +206,22 @@ import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.compone
       <!-- Bottom 4-Tab Navigation Bar -->
       <nav
         class="m-bottom-nav"
-        [style.backgroundColor]="state.headerBg()"
+        [style.backgroundColor]="state.surface2()"
         [style.borderTopColor]="state.borderColor()"
       >
         @for (tab of navTabs; track tab.id) {
-          <div class="dp-btn m-nav-item" (tap)="state.activeTab.set(tab.id)">
-            <dp-icon
-              [name]="tab.icon"
-              [size]="22"
-              [color]="state.activeTab() === tab.id ? state.accentColor() : state.secondaryText()"
-            />
+          <div class="dp-btn m-nav-item" (tap)="selectNavTab(tab.id, navPill)">
+            <div
+              #navPill
+              class="m-nav-icon-pill"
+              [style.backgroundColor]="state.activeTab() === tab.id ? state.accentSoft() : 'transparent'"
+            >
+              <dp-icon
+                [name]="tab.icon"
+                [size]="21"
+                [color]="state.activeTab() === tab.id ? state.accentColor() : state.secondaryText()"
+              />
+            </div>
             <span
               class="m-nav-label"
               [style.color]="state.activeTab() === tab.id ? state.accentColor() : state.secondaryText()"
@@ -196,6 +243,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
   readonly state = inject(MobileAppStateService);
   readonly brandMarkSrc: string;
   private backPressedListener: ((args: any) => void) | null = null;
+  private orientationListener: (() => void) | null = null;
 
   private readonly miniThumbRef = viewChild<ElementRef>('miniThumb');
   private readonly miniWrapRef = viewChild<ElementRef>('miniWrap');
@@ -205,6 +253,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
   private lastTab: MobileNavTab | null = null;
   private miniPanActive = false;
   private miniLastDx = 0;
+  private miniLastTimeMs = 0;
+  private miniVelocityX = 0;
   private suppressMiniTapUntil = 0;
 
   readonly navTabs: ReadonlyArray<{ id: MobileNavTab; label: string; icon: string }> = [
@@ -237,11 +287,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     effect(() => {
       const tokens = this.state.appearance.tokens();
       const isLight = this.state.appearance.isUsingLightTheme();
+      const barBg = this.state.surface2();
       const rootView = Application.getRootView() as unknown as StyleTargetLike | undefined;
       if (rootView) {
         applyDpThemeTokens(rootView, tokens);
       }
-      this.state.syncAndroidSystemBarAppearance(isLight);
+      this.state.syncAndroidSystemBarAppearance(isLight, barBg);
     });
 
     // Keep mini-player thumbnail registered for shared-element hero transitions
@@ -255,21 +306,30 @@ export class MobileShellComponent implements OnInit, OnDestroy {
       const wrapEl = this.miniWrapRef();
       if (wrapEl && !this.hadMiniPlayer) {
         this.hadMiniPlayer = true;
-        animateSlideFadeIn(wrapEl, 24, 240);
+        animateSlideFadeIn(wrapEl, 20, DYAD_MOTION_DURATION.normal);
       } else if (!wrapEl) {
         this.hadMiniPlayer = false;
       }
     });
 
-    // Subtle slide-fade when switching bottom navigation tabs
+    // Snappy GPU crossfade when switching bottom navigation tabs
     effect(() => {
       const tab = this.state.activeTab();
       const contentEl = this.tabContentRef();
       if (this.lastTab !== null && this.lastTab !== tab && contentEl) {
-        animateSlideFadeIn(contentEl, 10, 180);
+        animateSlideFadeIn(contentEl, DYAD_MOTION_GESTURE.panelTranslateY, DYAD_MOTION_DURATION.fast);
       }
       this.lastTab = tab;
     });
+  }
+
+  selectNavTab(tabId: MobileNavTab, pillEl?: unknown): void {
+    if (this.state.activeTab() !== tabId) {
+      this.state.activeTab.set(tabId);
+      animatePillIndicatorIn(pillEl, DYAD_MOTION_DURATION.fast);
+    } else {
+      animateTapBounce(pillEl);
+    }
   }
 
   openNowPlayingSheet(): void {
@@ -295,8 +355,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
       },
       72,
-      120,
-      200,
+      DYAD_MOTION_DURATION.micro,
+      DYAD_MOTION_DURATION.normal,
       1.0
     );
   }
@@ -305,10 +365,13 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     const state = Number(args?.state ?? 0);
     const dx = Number(args?.deltaX ?? 0);
     const dy = Number(args?.deltaY ?? 0);
+    const now = Date.now();
 
     if (state === 1) {
       this.miniPanActive = false;
       this.miniLastDx = 0;
+      this.miniLastTimeMs = now;
+      this.miniVelocityX = 0;
       return;
     }
 
@@ -319,7 +382,11 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
         this.miniPanActive = true;
       }
+      const dt = Math.max(1, now - this.miniLastTimeMs);
+      this.miniVelocityX = (dx - this.miniLastDx) / dt;
       this.miniLastDx = dx;
+      this.miniLastTimeMs = now;
+
       const clampedDx = Math.max(-110, Math.min(110, dx));
       const alpha = 1 - Math.min(0.4, Math.abs(clampedDx) / 140);
       setNativeDragTransform(this.miniSwipeContentRef(), clampedDx, 0, 0, alpha);
@@ -331,16 +398,17 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return;
       }
       const finalDx = Number.isFinite(dx) && dx !== 0 ? dx : this.miniLastDx;
+      const finalVelX = this.miniVelocityX;
       this.miniPanActive = false;
       this.miniLastDx = 0;
+      this.miniVelocityX = 0;
       this.suppressMiniTapUntil = Date.now() + 260;
 
-      if (finalDx < -50) {
-        this.skipMiniAnimated('next');
-      } else if (finalDx > 50) {
-        this.skipMiniAnimated('previous');
+      const swipeDir = resolveTrackSwipeDirection(finalDx, finalVelX, 48);
+      if (swipeDir) {
+        this.skipMiniAnimated(swipeDir);
       } else {
-        animateSnapBack(this.miniSwipeContentRef(), 180, 1.0);
+        animateSnapBack(this.miniSwipeContentRef(), DYAD_MOTION_DURATION.fast, 1.0);
       }
     }
   }
@@ -359,6 +427,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
       };
       Application.android.on(Application.android.activityBackPressedEvent, this.backPressedListener);
     }
+    if (typeof Application?.on === 'function' && Application.orientationChangedEvent) {
+      this.orientationListener = () => {
+        setTimeout(() => this.state.updateScreenMetrics(), 60);
+      };
+      Application.on(Application.orientationChangedEvent, this.orientationListener);
+    }
   }
 
   ngOnDestroy(): void {
@@ -366,6 +440,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     if (isAndroid && Application.android && this.backPressedListener) {
       Application.android.off(Application.android.activityBackPressedEvent, this.backPressedListener);
       this.backPressedListener = null;
+    }
+    if (typeof Application?.off === 'function' && this.orientationListener && Application.orientationChangedEvent) {
+      Application.off(Application.orientationChangedEvent, this.orientationListener);
+      this.orientationListener = null;
     }
   }
 }

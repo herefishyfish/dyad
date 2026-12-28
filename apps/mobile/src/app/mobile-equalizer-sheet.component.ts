@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, inject } from '@angular/core';
 import { DpDrawerComponent, DpSliderComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
+import { animateTapBounce } from './mobile-motion';
 
 @Component({
   selector: 'dp-mobile-equalizer-sheet',
@@ -43,12 +44,12 @@ import { MobileAppStateService } from './mobile-app-state.service';
             <div
               class="dp-btn m-preset-pill"
               [style.backgroundColor]="state.equalizer.selectedPresetId() === preset.id ? state.accentColor() : 'transparent'"
-              [style.borderColor]="state.borderColor()"
-              (tap)="state.equalizer.selectPreset(preset.id)"
+              [style.borderColor]="state.equalizer.selectedPresetId() === preset.id ? state.accentColor() : state.borderDefault()"
+              (tap)="selectPreset(preset.id, $event)"
             >
               <span
                 class="m-preset-text"
-                [style.color]="state.equalizer.selectedPresetId() === preset.id ? '#ffffff' : state.secondaryText()"
+                [style.color]="state.equalizer.selectedPresetId() === preset.id ? state.primaryButtonText() : state.secondaryText()"
               >{{ preset.id }}</span>
             </div>
           }
@@ -73,7 +74,7 @@ import { MobileAppStateService } from './mobile-app-state.service';
                   (valueChange)="state.equalizer.setBandGain(i, $event)"
                 />
               </div>
-              <span class="m-eq-freq" [style.color]="state.secondaryText()">{{ freq }}</span>
+              <span class="m-eq-freq" [style.color]="state.mutedText()">{{ freq }}</span>
             </div>
           }
         </div>
@@ -83,6 +84,11 @@ import { MobileAppStateService } from './mobile-app-state.service';
 })
 export class MobileEqualizerSheetComponent {
   readonly state = inject(MobileAppStateService);
+
+  selectPreset(presetId: string, event?: unknown): void {
+    animateTapBounce(event);
+    this.state.equalizer.selectPreset(presetId);
+  }
 
   onEnabledChange(args: any): void {
     const next = Boolean(args?.value);

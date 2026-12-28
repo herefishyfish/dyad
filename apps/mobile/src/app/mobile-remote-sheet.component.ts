@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   NO_ERRORS_SCHEMA,
   OnDestroy,
   OnInit,
@@ -8,10 +9,12 @@ import {
   effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { RemoteAlbum, RemoteServerType, RemoteTrack } from '@dyad/core';
-import { DpIconComponent } from '@dyad/ui';
+import { DYAD_MOTION_DURATION, DpIconComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
+import { animateRowTap, animateSlideFadeIn, animateSlideFadeOut, animateTapBounce } from './mobile-motion';
 
 @Component({
   selector: 'dp-mobile-remote-sheet',
@@ -21,15 +24,15 @@ import { MobileAppStateService } from './mobile-app-state.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (state.remoteOpen()) {
-      <div class="m-remote-overlay" [style.backgroundColor]="state.mainBg()">
+      <div class="m-remote-overlay" #remoteOverlay [style.backgroundColor]="state.surface0()">
         <!-- Sheet Header -->
         <div
           class="m-top-bar"
-          [style.backgroundColor]="state.headerBg()"
+          [style.backgroundColor]="state.surface2()"
           [style.borderBottomColor]="state.borderColor()"
         >
           <div class="m-remote-header-left">
-            <div class="dp-btn m-icon-touch" (tap)="onHeaderBack()">
+            <div class="dp-btn m-icon-touch" (tap)="onHeaderBack($event)">
               <dp-icon
                 [name]="selectedAlbum() ? 'las la-arrow-left' : 'las la-times'"
                 [size]="20"
@@ -61,13 +64,17 @@ import { MobileAppStateService } from './mobile-app-state.service';
 
         <!-- Active Sync Progress Banner -->
         @if (syncProgress().active) {
-          <div class="m-remote-sync-banner" [style.backgroundColor]="state.cardBg()" [style.borderBottomColor]="state.borderColor()">
+          <div
+            class="m-remote-sync-banner"
+            [style.backgroundColor]="state.surface1()"
+            [style.borderBottomColor]="state.borderColor()"
+          >
             <dp-icon name="las la-download" [size]="18" [color]="state.accentColor()" />
             <div class="m-track-info">
               <span class="m-row-title" [style.color]="state.primaryText()">
                 Syncing {{ syncProgress().completedFiles }}/{{ syncProgress().totalFiles }}: {{ syncProgress().currentTrackTitle || syncProgress().albumTitle }}...
               </span>
-              <div class="m-remote-progress-track">
+              <div class="m-remote-progress-track" [style.backgroundColor]="state.sliderTrackBg()">
                 <div
                   class="m-remote-progress-fill"
                   [style.width.%]="syncPercent()"
@@ -80,9 +87,17 @@ import { MobileAppStateService } from './mobile-app-state.service';
 
         @if (selectedAlbum(); as album) {
           <!-- Selected Remote Album View -->
-          <div class="m-drill-hero" [style.backgroundColor]="state.cardBg()" [style.borderBottomColor]="state.borderColor()">
+          <div
+            class="m-drill-hero"
+            [style.backgroundColor]="state.surface1()"
+            [style.borderBottomColor]="state.borderColor()"
+          >
             <div class="m-drill-hero-top">
-              <div class="m-drill-art" [style.backgroundColor]="state.colorForKey(album.albumKey || album.albumTitle)">
+              <div
+                class="m-drill-art"
+                [style.backgroundColor]="state.colorForKey(album.albumKey || album.albumTitle)"
+                [style.borderColor]="state.borderDefault()"
+              >
                 @if (album.artworkUrl) {
                   <img class="m-album-img" [src]="album.artworkUrl" />
                 } @else {
@@ -95,7 +110,7 @@ import { MobileAppStateService } from './mobile-app-state.service';
                 <span class="m-drill-sub" [style.color]="state.secondaryText()">
                   {{ album.albumArtists.join(', ') }}{{ album.year ? ' · ' + album.year : '' }}
                 </span>
-                <span class="m-drill-sub" [style.color]="state.secondaryText()">
+                <span class="m-drill-sub" [style.color]="state.mutedText()">
                   {{ albumTracks().length || album.trackCount }} tracks
                 </span>
               </div>
@@ -109,7 +124,7 @@ import { MobileAppStateService } from './mobile-app-state.service';
                 [text]="syncProgress().active ? 'Syncing...' : 'Sync Album to Phone'"
                 [isEnabled]="!syncProgress().active"
                 [backgroundColor]="state.accentColor()"
-                color="#ffffff"
+                [color]="state.primaryButtonText()"
                 (tap)="syncAlbum(album)"
               />
             </div>
@@ -130,8 +145,8 @@ import { MobileAppStateService } from './mobile-app-state.service';
               } @else {
                 @for (track of albumTracks(); track track.id) {
                   <div class="m-track-row">
-                    <div class="dp-btn m-track-row-main" (tap)="streamTrack(track)">
-                      <span class="m-track-num" [style.color]="state.secondaryText()">
+                    <div class="dp-btn m-track-row-main" (tap)="streamTrack(track, $event)">
+                      <span class="m-track-num" [style.color]="state.mutedText()">
                         {{ track.trackNumber || '•' }}
                       </span>
                       <div class="m-track-info">
@@ -146,7 +161,7 @@ import { MobileAppStateService } from './mobile-app-state.service';
                         {{ state.formatDuration(track.durationInSeconds) }}
                       </span>
                     </div>
-                    <div class="dp-btn m-remote-stream-btn" (tap)="streamTrack(track)">
+                    <div class="dp-btn m-remote-stream-btn" (tap)="streamTrack(track, $event)">
                       <dp-icon
                         [name]="streamingTrackId() === track.id ? 'las la-sync' : 'las la-play'"
                         [size]="16"
@@ -163,39 +178,46 @@ import { MobileAppStateService } from './mobile-app-state.service';
           <scroll class="m-scroll-fill">
             <div class="m-settings-inner">
               @if (state.remoteLibrary.connectionStatus() !== 'connected') {
-                <span class="m-section-label" [style.color]="state.secondaryText()">SERVER TYPE</span>
+                <span class="m-settings-section-label" [style.color]="state.mutedText()">SERVER TYPE</span>
                 <div class="m-remote-mode-row">
                   <div
                     class="dp-btn m-remote-mode-pill"
-                    [style.backgroundColor]="serverType() === 'dyad' ? state.accentColor() : state.cardBg()"
-                    [style.borderColor]="serverType() === 'dyad' ? state.accentColor() : state.borderColor()"
-                    (tap)="selectServerType('dyad')"
+                    [style.backgroundColor]="serverType() === 'dyad' ? state.accentColor() : state.surface2()"
+                    [style.borderColor]="serverType() === 'dyad' ? state.accentColor() : state.borderDefault()"
+                    (tap)="selectServerType('dyad', $event)"
                   >
                     <span
                       class="m-remote-mode-text"
-                      [style.color]="serverType() === 'dyad' ? '#ffffff' : state.primaryText()"
+                      [style.color]="serverType() === 'dyad' ? state.primaryButtonText() : state.primaryText()"
                     >Dyad Desktop (Wi-Fi / Tailscale)</span>
                   </div>
                   <div
                     class="dp-btn m-remote-mode-pill"
-                    [style.backgroundColor]="serverType() === 'subsonic' ? state.accentColor() : state.cardBg()"
-                    [style.borderColor]="serverType() === 'subsonic' ? state.accentColor() : state.borderColor()"
-                    (tap)="selectServerType('subsonic')"
+                    [style.backgroundColor]="serverType() === 'subsonic' ? state.accentColor() : state.surface2()"
+                    [style.borderColor]="serverType() === 'subsonic' ? state.accentColor() : state.borderDefault()"
+                    (tap)="selectServerType('subsonic', $event)"
                   >
                     <span
                       class="m-remote-mode-text"
-                      [style.color]="serverType() === 'subsonic' ? '#ffffff' : state.primaryText()"
+                      [style.color]="serverType() === 'subsonic' ? state.primaryButtonText() : state.primaryText()"
                     >Subsonic / Navidrome</span>
                   </div>
                 </div>
 
-                <span class="m-section-label" [style.color]="state.secondaryText()">CONNECTION</span>
-                <div class="m-card" [style.backgroundColor]="state.cardBg()" [style.borderColor]="state.borderColor()">
+                <span class="m-settings-section-label" [style.color]="state.mutedText()">CONNECTION</span>
+                <div
+                  class="m-card"
+                  [style.backgroundColor]="state.surface2()"
+                  [style.borderColor]="state.borderColor()"
+                >
                   <span class="m-row-sub" [style.color]="state.secondaryText()">Server URL</span>
                   <input
                     class="m-text-input"
                     type="text"
                     placeholder="http://192.168.1.x:41820"
+                    [style.backgroundColor]="state.searchBoxBg()"
+                    [style.color]="state.primaryText()"
+                    [style.borderColor]="state.borderDefault()"
                     [value]="serverUrl()"
                     (input)="onUrlInput($event)"
                   />
@@ -206,6 +228,9 @@ import { MobileAppStateService } from './mobile-app-state.service';
                       class="m-text-input"
                       type="text"
                       placeholder="Leave blank if no PIN is set"
+                      [style.backgroundColor]="state.searchBoxBg()"
+                      [style.color]="state.primaryText()"
+                      [style.borderColor]="state.borderDefault()"
                       [value]="pin()"
                       (input)="onPinInput($event)"
                     />
@@ -215,6 +240,9 @@ import { MobileAppStateService } from './mobile-app-state.service';
                       class="m-text-input"
                       type="text"
                       placeholder="Username"
+                      [style.backgroundColor]="state.searchBoxBg()"
+                      [style.color]="state.primaryText()"
+                      [style.borderColor]="state.borderDefault()"
                       [value]="username()"
                       (input)="onUsernameInput($event)"
                     />
@@ -223,13 +251,16 @@ import { MobileAppStateService } from './mobile-app-state.service';
                       class="m-text-input"
                       type="password"
                       placeholder="Password"
+                      [style.backgroundColor]="state.searchBoxBg()"
+                      [style.color]="state.primaryText()"
+                      [style.borderColor]="state.borderDefault()"
                       [value]="password()"
                       (input)="onPasswordInput($event)"
                     />
                   }
 
                   @if (state.remoteLibrary.lastError()) {
-                    <span class="m-remote-error">{{ state.remoteLibrary.lastError() }}</span>
+                    <span class="m-remote-error" [style.color]="state.dangerColor()">{{ state.remoteLibrary.lastError() }}</span>
                   }
 
                   <M3Button
@@ -239,7 +270,7 @@ import { MobileAppStateService } from './mobile-app-state.service';
                     [text]="state.remoteLibrary.connectionStatus() === 'connecting' ? 'Connecting...' : 'Connect'"
                     [isEnabled]="state.remoteLibrary.connectionStatus() !== 'connecting'"
                     [backgroundColor]="state.accentColor()"
-                    color="#ffffff"
+                    [color]="state.primaryButtonText()"
                     (tap)="connect()"
                   />
                 </div>
@@ -250,26 +281,36 @@ import { MobileAppStateService } from './mobile-app-state.service';
                   variant="filled"
                   hint="Search remote albums or artists..."
                   [text]="searchQuery()"
-                  [backgroundColor]="state.cardBg()"
+                  [backgroundColor]="state.searchBoxBg()"
                   [color]="state.primaryText()"
                   [textFieldHintColor]="state.secondaryText()"
                   (textChange)="onSearchChange($event)"
                   (clear)="searchQuery.set('')"
                 />
 
-                <span class="m-section-label" [style.color]="state.secondaryText()">
+                <span class="m-settings-section-label" [style.color]="state.mutedText()">
                   REMOTE ALBUMS ({{ filteredAlbums().length }})
                 </span>
 
                 @if (filteredAlbums().length === 0) {
                   <div class="m-empty-state">
-                    <dp-icon name="las la-compact-disc" [size]="36" [color]="state.secondaryText()" />
+                    <div
+                      class="m-empty-circle"
+                      [style.backgroundColor]="state.surface2()"
+                      [style.borderColor]="state.borderColor()"
+                    >
+                      <dp-icon name="las la-compact-disc" [size]="36" [color]="state.secondaryText()" />
+                    </div>
                     <span class="m-empty-sub" [style.color]="state.secondaryText()">No matching remote albums.</span>
                   </div>
                 } @else {
                   @for (album of filteredAlbums(); track album.albumKey) {
-                    <div class="dp-btn m-entity-row" (tap)="openRemoteAlbum(album)">
-                      <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(album.albumKey || album.albumTitle)">
+                    <div class="dp-btn m-entity-row" (tap)="openRemoteAlbum(album, $event)">
+                      <div
+                        class="m-track-thumb"
+                        [style.backgroundColor]="state.colorForKey(album.albumKey || album.albumTitle)"
+                        [style.borderColor]="state.borderColor()"
+                      >
                         @if (album.artworkUrl) {
                           <img class="m-mini-img" [src]="album.artworkUrl" />
                         } @else {
@@ -282,7 +323,7 @@ import { MobileAppStateService } from './mobile-app-state.service';
                           {{ album.albumArtists.join(', ') }} · {{ album.trackCount }} tracks
                         </span>
                       </div>
-                      <dp-icon name="las la-angle-right" [size]="16" [color]="state.secondaryText()" />
+                      <dp-icon name="las la-angle-right" [size]="16" [color]="state.mutedText()" />
                     </div>
                   }
                 }
@@ -296,6 +337,10 @@ import { MobileAppStateService } from './mobile-app-state.service';
 })
 export class MobileRemoteSheetComponent implements OnInit, OnDestroy {
   readonly state = inject(MobileAppStateService);
+
+  private readonly remoteOverlayRef = viewChild<ElementRef>('remoteOverlay');
+  private wasOpen = false;
+  private isClosing = false;
 
   readonly serverType = signal<RemoteServerType>('dyad');
   readonly serverUrl = signal<string>('');
@@ -325,6 +370,7 @@ export class MobileRemoteSheetComponent implements OnInit, OnDestroy {
   constructor() {
     effect(() => {
       const open = this.state.remoteOpen();
+      const overlayEl = this.remoteOverlayRef();
       if (open && !this.formHydrated) {
         const cfg = this.state.remoteLibrary.config();
         this.serverType.set(cfg.type);
@@ -335,6 +381,15 @@ export class MobileRemoteSheetComponent implements OnInit, OnDestroy {
         this.formHydrated = true;
       } else if (!open) {
         this.formHydrated = false;
+      }
+
+      if (open && overlayEl && !this.wasOpen) {
+        this.wasOpen = true;
+        this.isClosing = false;
+        animateSlideFadeIn(overlayEl, 20, DYAD_MOTION_DURATION.screen);
+      } else if (!open) {
+        this.wasOpen = false;
+        this.isClosing = false;
       }
     });
   }
@@ -354,7 +409,8 @@ export class MobileRemoteSheetComponent implements OnInit, OnDestroy {
     this.state.registerRemoteBackHandler(null);
   }
 
-  selectServerType(type: RemoteServerType): void {
+  selectServerType(type: RemoteServerType, event?: unknown): void {
+    animateTapBounce(event);
     this.serverType.set(type);
   }
 
@@ -381,13 +437,19 @@ export class MobileRemoteSheetComponent implements OnInit, OnDestroy {
     }
   }
 
-  onHeaderBack(): void {
+  onHeaderBack(event?: unknown): void {
+    animateTapBounce(event);
     if (this.selectedAlbum()) {
       this.selectedAlbum.set(null);
       this.albumTracks.set([]);
       return;
     }
-    this.state.remoteOpen.set(false);
+    if (this.isClosing) return;
+    this.isClosing = true;
+    animateSlideFadeOut(this.remoteOverlayRef(), 24, DYAD_MOTION_DURATION.fast, () => {
+      this.isClosing = false;
+      this.state.remoteOpen.set(false);
+    });
   }
 
   async connect(): Promise<void> {
@@ -414,7 +476,8 @@ export class MobileRemoteSheetComponent implements OnInit, OnDestroy {
     this.state.remoteLibrary.disconnect();
   }
 
-  async openRemoteAlbum(album: RemoteAlbum): Promise<void> {
+  async openRemoteAlbum(album: RemoteAlbum, event?: unknown): Promise<void> {
+    animateRowTap(event);
     this.selectedAlbum.set(album);
     if (album.tracks.length > 0) {
       this.albumTracks.set(album.tracks);
@@ -437,7 +500,8 @@ export class MobileRemoteSheetComponent implements OnInit, OnDestroy {
     }
   }
 
-  async streamTrack(track: RemoteTrack): Promise<void> {
+  async streamTrack(track: RemoteTrack, event?: unknown): Promise<void> {
+    animateRowTap(event);
     if (this.streamingTrackId()) return;
     this.streamingTrackId.set(track.id);
     try {

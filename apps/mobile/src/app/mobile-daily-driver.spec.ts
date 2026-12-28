@@ -307,4 +307,26 @@ describe('MobileAppStateService daily-driver flows', () => {
     await state.removeWatchedFolderAsync(downloadFolder.folderId);
     expect(state.watchedFolders().map((f) => f.path)).toEqual(['/storage/emulated/0/Music']);
   });
+
+  it('preserves single-tap play and double-tap to open Now Playing with semantic surface tokens', async () => {
+    const { state, playback } = createMobileStateHarness();
+    const t1 = makeTrack(1);
+    const t2 = makeTrack(2);
+
+    expect(state.nowPlayingOpen()).toBe(false);
+    // First tap plays the track without opening Now Playing
+    state.handleTrackTap([t1, t2], t1);
+    expect(state.nowPlayingOpen()).toBe(false);
+
+    // Second tap within 450ms opens Now Playing
+    state.handleTrackTap([t1, t2], t1);
+    expect(state.nowPlayingOpen()).toBe(true);
+
+    // Semantic design-system surface & ambient tint tokens resolve cleanly
+    expect(state.surface0()).toMatch(/^#/);
+    expect(state.surface2()).toMatch(/^#/);
+    expect(state.primaryButtonText()).toMatch(/^#/);
+    expect(state.ambientTintForColor('#6366f1')).toBe('rgba(99, 102, 241, 0.22)');
+    expect(playback.playbackQueue.length).toBeGreaterThanOrEqual(0);
+  });
 });

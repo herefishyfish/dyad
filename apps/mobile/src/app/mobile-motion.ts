@@ -1,10 +1,22 @@
-import { Screen, isAndroid } from '@nativescript/core';
+import { Screen, isAndroid, isIOS } from '@nativescript/core';
+import {
+  DYAD_MOTION_DURATION,
+  DYAD_MOTION_EASING,
+  DYAD_MOTION_GESTURE,
+  DyadEasingSpec,
+} from '../../../../libs/ui/src/lib/motion/dyad-motion';
 
 export interface ScreenRect {
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+export interface DismissDragVisuals {
+  translateY: number;
+  scale: number;
+  alpha: number;
 }
 
 function getDensity(): number {
@@ -16,8 +28,8 @@ function getDensity(): number {
   }
 }
 
-function unwrapAndroidView(viewOrEl: unknown): any | null {
-  if (!isAndroid || !viewOrEl || typeof viewOrEl !== 'object') {
+function unwrapNsView(viewOrEl: unknown): any | null {
+  if (!viewOrEl || typeof viewOrEl !== 'object') {
     return null;
   }
   try {
@@ -29,13 +41,26 @@ function unwrapAndroidView(viewOrEl: unknown): any | null {
       current &&
       typeof current === 'object' &&
       !('android' in current) &&
+      !('ios' in current) &&
       !('nativeViewProtected' in current) &&
       'object' in current &&
       current.object
     ) {
       current = current.object;
     }
-    if (!current || typeof current !== 'object') {
+    return current && typeof current === 'object' ? current : null;
+  } catch {
+    return null;
+  }
+}
+
+function unwrapAndroidView(viewOrEl: unknown): any | null {
+  if (!isAndroid || !viewOrEl || typeof viewOrEl !== 'object') {
+    return null;
+  }
+  try {
+    const current = unwrapNsView(viewOrEl);
+    if (!current) {
       return null;
     }
     if (current.android) {
@@ -56,10 +81,22 @@ function unwrapAndroidView(viewOrEl: unknown): any | null {
   return null;
 }
 
-function createEmphasizedDecelerate(): any | null {
+function unwrapIOSAnimatableView(viewOrEl: unknown): any | null {
+  if (!isIOS || !viewOrEl || typeof viewOrEl !== 'object') {
+    return null;
+  }
+  const current = unwrapNsView(viewOrEl);
+  if (current && typeof current.animate === 'function') {
+    return current;
+  }
+  return null;
+}
+
+function createPathInterpolator(easing: DyadEasingSpec): any | null {
   try {
+    const [x1, y1, x2, y2] = easing.cubicBezier;
     if (typeof android !== 'undefined' && android?.view?.animation?.PathInterpolator) {
-      return new android.view.animation.PathInterpolator(0.2, 0.0, 0.0, 1.0);
+      return new android.view.animation.PathInterpolator(x1, y1, x2, y2);
     }
     if (typeof android !== 'undefined' && android?.view?.animation?.DecelerateInterpolator) {
       return new android.view.animation.DecelerateInterpolator(2.0);
@@ -70,7 +107,21 @@ function createEmphasizedDecelerate(): any | null {
   return null;
 }
 
-function createOvershootInterpolator(tension = 1.1): any | null {
+function createEmphasizedDecelerate(): any | null {
+  return createPathInterpolator(DYAD_MOTION_EASING.standard);
+}
+
+function createSnappyInterpolator(): any | null {
+  return createPathInterpolator(DYAD_MOTION_EASING.snappy);
+}
+
+function createAccelerateInterpolator(): any | null {
+  return createPathInterpolator(DYAD_MOTION_EASING.accelerate);
+}
+
+function createOvershootInterpolator(
+  tension = DYAD_MOTION_EASING.spring.androidOvershootTension ?? 1.15
+): any | null {
   try {
     if (typeof android !== 'undefined' && android?.view?.animation?.OvershootInterpolator) {
       return new android.view.animation.OvershootInterpolator(tension);
@@ -106,6 +157,86 @@ function centerPivot(nativeView: any): void {
 }
 
 /**
+ * Computes soft rubber-band resistance for overscrolling past a boundary (e.g. upward pull on sheet).
+ */
+export function computeRubberBandOffset(offsetDip: number, maxDip = 28): number {
+  if (!Number.isFinite(offsetDip) || offsetDip === 0) {
+    return 0;
+  }
+  const sign = offsetDip < 0 ? -1 : 1;
+  const abs = Math.abs(offsetDip);
+  const damped = (abs * maxDip) / (abs + maxDip * 2.5);
+  return sign * Math.round(damped * 10) / 10;
+}
+
+/**
+ * Computes progressive sheet dismiss visuals (translateY, subtle scale-down, alpha)
+ * with rubber-band resistance if pulled upward.
+ */
+export function computeDismissDragVisuals(deltaYDip: number): DismissDragVisuals {
+  if (!Number.isFinite(deltaYDip)) {
+    return { translateY: 0, scale: 1, alpha: 1 };
+  }
+  if (deltaYDip < 0) {
+    return {
+      translateY: computeRubberBandOffset(deltaYDip, 22),
+      scale: 1,
+      alpha: 1,
+    };
+  }
+  const clamped = Math.max(0, deltaYDip);
+  const progress = Math.min(1, clamped / 340);
+  return {
+    translateY: clamped,
+    scale: Number((1 - progress * 0.06).toFixed(4)),
+    alpha: Number((1 - progress * 0.24).toFixed(4)),
+  };
+}
+
+/**
+ * Velocity-aware decision for vertical swipe-to-dismiss on full-screen sheets.
+ * `velocityYDpPerMs` is positive downward (DIPs per millisecond).
+ */
+export function shouldDismissSheet(deltaYDip: number, velocityYDpPerMs = 0): boolean {
+  if (!Number.isFinite(deltaYDip) || deltaYDip <= 0) {
+    return false;
+  }
+  if (deltaYDip >= DYAD_MOTION_GESTURE.swipeDismissThresholdDp) {
+    return true;
+  }
+  return (
+    deltaYDip >= 36 &&
+    Number.isFinite(velocityYDpPerMs) &&
+    velocityYDpPerMs >= DYAD_MOTION_GESTURE.swipeVelocityThreshold
+  );
+}
+
+/**
+ * Velocity-aware decision for horizontal track-skip gestures (Now Playing & Mini Player).
+ * `velocityXDpPerMs` is negative for left swipes (next) and positive for right swipes (previous).
+ */
+export function resolveTrackSwipeDirection(
+  deltaXDip: number,
+  velocityXDpPerMs = 0,
+  thresholdDp: number = DYAD_MOTION_GESTURE.swipeTrackThresholdDp
+): 'next' | 'previous' | null {
+  if (!Number.isFinite(deltaXDip)) {
+    return null;
+  }
+  const vel = Number.isFinite(velocityXDpPerMs) ? velocityXDpPerMs : 0;
+  const flickDist = Math.max(24, Math.round(thresholdDp * 0.5));
+  const velThreshold = DYAD_MOTION_GESTURE.swipeVelocityThreshold;
+
+  if (deltaXDip <= -thresholdDp || (deltaXDip <= -flickDist && vel <= -velThreshold)) {
+    return 'next';
+  }
+  if (deltaXDip >= thresholdDp || (deltaXDip >= flickDist && vel >= velThreshold)) {
+    return 'previous';
+  }
+  return null;
+}
+
+/**
  * Measures the screen-space bounding rectangle (in physical pixels) of a NativeScript view,
  * Angular ElementRef, tap event target, or raw android.view.View.
  */
@@ -138,19 +269,23 @@ export function measureNativeRect(viewOrEl: unknown): ScreenRect | null {
  * FLIP shared-element entrance animation:
  * Posts onto the Android UI layout queue to measure the target's final screen rect,
  * inverts translation/scale back to `fromRect`, and animates smoothly to identity
- * with Material 3 Emphasized Decelerate easing.
+ * with Dyad's standard emphasized decelerate curve (`[0.2, 0, 0, 1]`).
  */
 export function animateSharedHeroIn(
   targetEl: unknown,
   fromRect: ScreenRect | null | undefined,
-  durationMs = 300
+  durationMs: number = DYAD_MOTION_DURATION.sheet
 ): void {
   const nativeView = unwrapAndroidView(targetEl);
   if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(targetEl);
+    if (iosView) {
+      animateCrossfadeScaleIn(iosView, Math.min(durationMs, DYAD_MOTION_DURATION.screen), 1.0);
+    }
     return;
   }
   if (!fromRect || fromRect.width <= 0 || fromRect.height <= 0) {
-    animateCrossfadeScaleIn(targetEl, Math.min(durationMs, 240), 1.0);
+    animateCrossfadeScaleIn(targetEl, Math.min(durationMs, DYAD_MOTION_DURATION.normal), 1.0);
     return;
   }
 
@@ -214,7 +349,6 @@ export function animateSharedHeroIn(
     const runnable = createRunnable(runFlip);
     if (runnable && typeof nativeView.post === 'function') {
       nativeView.post(runnable);
-      // Safety guard in case post() is dropped on detach
       setTimeout(() => {
         if (!ran) {
           runFlip();
@@ -237,7 +371,7 @@ export function animateSharedHeroOut(
   sourceEl: unknown,
   toRect: ScreenRect | null | undefined,
   overlayEl: unknown,
-  durationMs = 220,
+  durationMs: number = DYAD_MOTION_DURATION.normal,
   onEnd?: () => void
 ): void {
   let finished = false;
@@ -253,6 +387,21 @@ export function animateSharedHeroOut(
   };
 
   if (!isAndroid) {
+    const iosOverlay = unwrapIOSAnimatableView(overlayEl);
+    if (iosOverlay) {
+      guardTimer = setTimeout(done, durationMs + 100);
+      Promise.resolve(
+        iosOverlay.animate({
+          opacity: 0,
+          translate: { x: 0, y: 36 },
+          duration: durationMs,
+          curve: DYAD_MOTION_EASING.accelerate.nsCurve,
+        })
+      )
+        .catch(() => undefined)
+        .then(done);
+      return;
+    }
     done();
     return;
   }
@@ -346,9 +495,28 @@ export function animateSharedHeroOut(
 /**
  * Smooth hardware-accelerated fade + vertical slide entrance (alpha 0->1, translationY -> 0).
  */
-export function animateSlideFadeIn(el: unknown, fromOffsetDp = 20, durationMs = 220): void {
+export function animateSlideFadeIn(
+  el: unknown,
+  fromOffsetDp = 20,
+  durationMs: number = DYAD_MOTION_DURATION.normal
+): void {
   const nativeView = unwrapAndroidView(el);
   if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      try {
+        iosView.opacity = 0;
+        iosView.translateY = fromOffsetDp;
+        void iosView.animate({
+          opacity: 1,
+          translate: { x: 0, y: 0 },
+          duration: durationMs,
+          curve: DYAD_MOTION_EASING.standard.nsCurve,
+        });
+      } catch {
+        // Ignore
+      }
+    }
     return;
   }
   try {
@@ -374,11 +542,142 @@ export function animateSlideFadeIn(el: unknown, fromOffsetDp = 20, durationMs = 
 }
 
 /**
- * Smooth crossfade + subtle scale entrance for view swaps (e.g., Lyrics <-> Cover toggle).
+ * Crisp accelerated slide-fade exit (alpha -> 0, translationY -> toOffsetDp).
+ * Calls `onEnd` exactly once.
  */
-export function animateCrossfadeScaleIn(el: unknown, durationMs = 200, targetScale = 1.0): void {
+export function animateSlideFadeOut(
+  el: unknown,
+  toOffsetDp = 24,
+  durationMs: number = DYAD_MOTION_DURATION.fast,
+  onEnd?: () => void
+): void {
+  let finished = false;
+  let guardTimer: ReturnType<typeof setTimeout> | null = null;
+  const done = (): void => {
+    if (finished) return;
+    finished = true;
+    if (guardTimer !== null) {
+      clearTimeout(guardTimer);
+      guardTimer = null;
+    }
+    onEnd?.();
+  };
+
   const nativeView = unwrapAndroidView(el);
   if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      guardTimer = setTimeout(done, durationMs + 80);
+      Promise.resolve(
+        iosView.animate({
+          opacity: 0,
+          translate: { x: 0, y: toOffsetDp },
+          duration: durationMs,
+          curve: DYAD_MOTION_EASING.accelerate.nsCurve,
+        })
+      )
+        .catch(() => undefined)
+        .then(done);
+      return;
+    }
+    done();
+    return;
+  }
+
+  try {
+    guardTimer = setTimeout(done, durationMs + 90);
+    const offsetPx = toOffsetDp * getDensity();
+    nativeView.animate?.()?.cancel?.();
+    const anim = nativeView.animate().alpha(0).translationY(offsetPx).setDuration(durationMs);
+    const interp = createAccelerateInterpolator();
+    if (interp) {
+      anim.setInterpolator(interp);
+    }
+    const endRunnable = createRunnable(done);
+    if (endRunnable && typeof anim.withEndAction === 'function') {
+      anim.withEndAction(endRunnable);
+    }
+    anim.start();
+  } catch {
+    done();
+  }
+}
+
+/**
+ * Snappy active-pill indicator reveal (scaleX 0.72 -> 1.0, alpha 0.35 -> 1.0)
+ * for bottom navigation active pill and segmented library tabs.
+ */
+export function animatePillIndicatorIn(
+  el: unknown,
+  durationMs: number = DYAD_MOTION_DURATION.fast
+): void {
+  const nativeView = unwrapAndroidView(el);
+  if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      try {
+        iosView.opacity = 0.35;
+        iosView.scaleX = 0.72;
+        void iosView.animate({
+          opacity: 1,
+          scale: { x: 1, y: 1 },
+          duration: durationMs,
+          curve: DYAD_MOTION_EASING.snappy.nsCurve,
+        });
+      } catch {
+        // Ignore
+      }
+    }
+    return;
+  }
+  try {
+    centerPivot(nativeView);
+    nativeView.animate?.()?.cancel?.();
+    nativeView.setAlpha?.(0.35);
+    nativeView.setScaleX?.(0.72);
+    const anim = nativeView.animate().alpha(1).scaleX(1).setDuration(durationMs);
+    const interp = createSnappyInterpolator();
+    if (interp) {
+      anim.setInterpolator(interp);
+    }
+    anim.start();
+  } catch {
+    try {
+      nativeView.setAlpha?.(1);
+      nativeView.setScaleX?.(1);
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+/**
+ * Smooth crossfade + subtle scale entrance for view swaps (e.g., Lyrics <-> Cover toggle).
+ */
+export function animateCrossfadeScaleIn(
+  el: unknown,
+  durationMs: number = DYAD_MOTION_DURATION.normal,
+  targetScale = 1.0
+): void {
+  const nativeView = unwrapAndroidView(el);
+  if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      try {
+        const startScale = Math.max(0.85, targetScale * 0.94);
+        iosView.opacity = 0;
+        iosView.scaleX = startScale;
+        iosView.scaleY = startScale;
+        void iosView.animate({
+          opacity: 1,
+          scale: { x: targetScale, y: targetScale },
+          duration: durationMs,
+          curve: DYAD_MOTION_EASING.standard.nsCurve,
+        });
+      } catch {
+        // Ignore
+      }
+    }
     return;
   }
   try {
@@ -413,19 +712,38 @@ export function animateCrossfadeScaleIn(el: unknown, durationMs = 200, targetSca
 
 /**
  * Smooth scale animation around center pivot.
- * Uses OvershootInterpolator(1.1) when scaling up to >= 1.0, and
- * PathInterpolator(0.2, 0, 0, 1) when scaling down.
+ * Uses Dyad spring overshoot tension (1.15) when scaling up to >= 1.0, and
+ * standard emphasized decelerate (`[0.2, 0, 0, 1]`) when scaling down.
  */
-export function animateScaleSpring(el: unknown, targetScale: number, durationMs = 260): void {
+export function animateScaleSpring(
+  el: unknown,
+  targetScale: number,
+  durationMs: number = DYAD_MOTION_DURATION.screen
+): void {
   const nativeView = unwrapAndroidView(el);
   if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      try {
+        void iosView.animate({
+          scale: { x: targetScale, y: targetScale },
+          duration: durationMs,
+          curve: targetScale >= 1.0 ? DYAD_MOTION_EASING.spring.nsCurve : DYAD_MOTION_EASING.standard.nsCurve,
+        });
+      } catch {
+        // Ignore
+      }
+    }
     return;
   }
   try {
     centerPivot(nativeView);
     nativeView.animate?.()?.cancel?.();
     const anim = nativeView.animate().scaleX(targetScale).scaleY(targetScale).setDuration(durationMs);
-    const interp = targetScale >= 1.0 ? createOvershootInterpolator(1.1) : createEmphasizedDecelerate();
+    const interp =
+      targetScale >= 1.0
+        ? createOvershootInterpolator(DYAD_MOTION_EASING.spring.androidOvershootTension ?? 1.15)
+        : createEmphasizedDecelerate();
     if (interp) {
       anim.setInterpolator(interp);
     }
@@ -436,20 +754,87 @@ export function animateScaleSpring(el: unknown, targetScale: number, durationMs 
 }
 
 /**
- * Tactile 0.93 -> 1.0 micro-bounce feedback on tap.
+ * Tactile 0.92 -> 1.0 micro-bounce feedback on button/icon taps (`150ms` spring).
  */
 export function animateTapBounce(el: unknown): void {
+  const pressScale = DYAD_MOTION_GESTURE.pressIconScale;
   const nativeView = unwrapAndroidView(el);
   if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      try {
+        iosView.scaleX = pressScale;
+        iosView.scaleY = pressScale;
+        void iosView.animate({
+          scale: { x: 1, y: 1 },
+          duration: DYAD_MOTION_DURATION.fast,
+          curve: DYAD_MOTION_EASING.spring.nsCurve,
+        });
+      } catch {
+        // Ignore
+      }
+    }
     return;
   }
   try {
     centerPivot(nativeView);
     nativeView.animate?.()?.cancel?.();
-    nativeView.setScaleX?.(0.93);
-    nativeView.setScaleY?.(0.93);
-    const anim = nativeView.animate().scaleX(1).scaleY(1).setDuration(180);
-    const interp = createOvershootInterpolator(1.5);
+    nativeView.setScaleX?.(pressScale);
+    nativeView.setScaleY?.(pressScale);
+    const anim = nativeView
+      .animate()
+      .scaleX(1)
+      .scaleY(1)
+      .setDuration(DYAD_MOTION_DURATION.fast);
+    const interp = createOvershootInterpolator(DYAD_MOTION_EASING.spring.androidOvershootTension ?? 1.15);
+    if (interp) {
+      anim.setInterpolator(interp);
+    }
+    anim.start();
+  } catch {
+    try {
+      nativeView.setScaleX?.(1);
+      nativeView.setScaleY?.(1);
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+/**
+ * Subtle tactile micro-press (`0.97 -> 1.0`, `120ms` snappy ease-out) for list rows and album cards.
+ */
+export function animateRowTap(el: unknown): void {
+  const rowScale = 0.97;
+  const nativeView = unwrapAndroidView(el);
+  if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      try {
+        iosView.scaleX = rowScale;
+        iosView.scaleY = rowScale;
+        void iosView.animate({
+          scale: { x: 1, y: 1 },
+          duration: DYAD_MOTION_DURATION.micro,
+          curve: DYAD_MOTION_EASING.snappy.nsCurve,
+        });
+      } catch {
+        // Ignore
+      }
+    }
+    return;
+  }
+  try {
+    centerPivot(nativeView);
+    nativeView.animate?.()?.cancel?.();
+    nativeView.setScaleX?.(rowScale);
+    nativeView.setScaleY?.(rowScale);
+    const anim = nativeView
+      .animate()
+      .scaleX(1)
+      .scaleY(1)
+      .setDuration(DYAD_MOTION_DURATION.micro);
+    const interp = createSnappyInterpolator();
     if (interp) {
       anim.setInterpolator(interp);
     }
@@ -472,10 +857,24 @@ export function setNativeDragTransform(
   dxDip: number,
   dyDip: number,
   rotationDeg = 0,
-  alpha = 1
+  alpha = 1,
+  scale = 1
 ): void {
   const nativeView = unwrapAndroidView(el);
   if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      try {
+        iosView.translateX = dxDip;
+        iosView.translateY = dyDip;
+        iosView.rotate = rotationDeg;
+        iosView.scaleX = scale;
+        iosView.scaleY = scale;
+        iosView.opacity = Math.max(0.1, Math.min(1, alpha));
+      } catch {
+        // Ignore
+      }
+    }
     return;
   }
   try {
@@ -485,6 +884,8 @@ export function setNativeDragTransform(
     nativeView.setTranslationX?.(dxDip * density);
     nativeView.setTranslationY?.(dyDip * density);
     nativeView.setRotation?.(rotationDeg);
+    nativeView.setScaleX?.(scale);
+    nativeView.setScaleY?.(scale);
     nativeView.setAlpha?.(Math.max(0.1, Math.min(1, alpha)));
   } catch {
     // Ignore
@@ -494,9 +895,28 @@ export function setNativeDragTransform(
 /**
  * Springs a view smoothly back to its resting identity transform after a cancelled drag.
  */
-export function animateSnapBack(el: unknown, durationMs = 220, targetScale = 1.0): void {
+export function animateSnapBack(
+  el: unknown,
+  durationMs: number = DYAD_MOTION_DURATION.normal,
+  targetScale = 1.0
+): void {
   const nativeView = unwrapAndroidView(el);
   if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      try {
+        void iosView.animate({
+          translate: { x: 0, y: 0 },
+          rotate: 0,
+          opacity: 1,
+          scale: { x: targetScale, y: targetScale },
+          duration: durationMs,
+          curve: DYAD_MOTION_EASING.standard.nsCurve,
+        });
+      } catch {
+        // Ignore
+      }
+    }
     return;
   }
   try {
@@ -531,24 +951,67 @@ export function animateSnapBack(el: unknown, durationMs = 220, targetScale = 1.0
 }
 
 /**
- * Animated horizontal track change transition:
- * Glides the current artwork/content out in the swipe direction, commits the track change,
- * snaps to the opposite edge, and slides the incoming track smoothly into center.
+ * Animated horizontal track change transition with optional paired metadata choreography:
+ * Glides the current artwork (and optional title/artist group) out in the swipe direction,
+ * commits the track change, snaps to the opposite edge, and slides the incoming track smoothly into center.
  */
 export function animateTrackSwipeTransition(
   el: unknown,
   direction: 'next' | 'previous',
   onCommit: () => void,
   distanceDip = 120,
-  durationOutMs = 140,
-  durationInMs = 230,
-  targetScale = 1.0
+  durationOutMs: number = DYAD_MOTION_DURATION.micro,
+  durationInMs: number = DYAD_MOTION_DURATION.normal,
+  targetScale = 1.0,
+  pairedMetaEl?: unknown
 ): void {
   const nativeView = unwrapAndroidView(el);
+  const metaView = pairedMetaEl ? unwrapAndroidView(pairedMetaEl) : null;
+
   if (!nativeView) {
+    const iosView = unwrapIOSAnimatableView(el);
+    if (iosView) {
+      const exitX = direction === 'next' ? -distanceDip : distanceDip;
+      const enterX = (direction === 'next' ? distanceDip : -distanceDip) * 0.65;
+      Promise.resolve(
+        iosView.animate({
+          translate: { x: exitX, y: 0 },
+          rotate: direction === 'next' ? -3.5 : 3.5,
+          opacity: 0.12,
+          duration: durationOutMs,
+          curve: DYAD_MOTION_EASING.accelerate.nsCurve,
+        })
+      )
+        .catch(() => undefined)
+        .then(() => {
+          try {
+            onCommit();
+          } catch {
+            // Ignore
+          }
+          try {
+            iosView.translateX = enterX;
+            iosView.rotate = 0;
+            iosView.opacity = 0.15;
+            iosView.scaleX = targetScale * 0.96;
+            iosView.scaleY = targetScale * 0.96;
+            void iosView.animate({
+              translate: { x: 0, y: 0 },
+              opacity: 1,
+              scale: { x: targetScale, y: targetScale },
+              duration: durationInMs,
+              curve: DYAD_MOTION_EASING.standard.nsCurve,
+            });
+          } catch {
+            // Ignore
+          }
+        });
+      return;
+    }
     onCommit();
     return;
   }
+
   let committed = false;
   const commitAndSlideIn = (): void => {
     if (committed) return;
@@ -560,7 +1023,7 @@ export function animateTrackSwipeTransition(
     }
     try {
       const density = getDensity();
-      const enterOffsetPx = (direction === 'next' ? distanceDip : -distanceDip) * density * 0.7;
+      const enterOffsetPx = (direction === 'next' ? distanceDip : -distanceDip) * density * 0.68;
       nativeView.animate?.()?.cancel?.();
       centerPivot(nativeView);
       nativeView.setTranslationX?.(enterOffsetPx);
@@ -582,6 +1045,22 @@ export function animateTrackSwipeTransition(
         inAnim.setInterpolator(interp);
       }
       inAnim.start();
+
+      if (metaView) {
+        const metaEnterPx = (direction === 'next' ? distanceDip : -distanceDip) * density * 0.24;
+        metaView.animate?.()?.cancel?.();
+        metaView.setTranslationX?.(metaEnterPx);
+        metaView.setAlpha?.(0);
+        const metaIn = metaView
+          .animate()
+          .translationX(0)
+          .alpha(1)
+          .setDuration(Math.min(DYAD_MOTION_DURATION.screen, durationInMs + 20));
+        if (interp) {
+          metaIn.setInterpolator(interp);
+        }
+        metaIn.start();
+      }
     } catch {
       try {
         nativeView.setTranslationX?.(0);
@@ -589,6 +1068,10 @@ export function animateTrackSwipeTransition(
         nativeView.setAlpha?.(1);
         nativeView.setScaleX?.(targetScale);
         nativeView.setScaleY?.(targetScale);
+        if (metaView) {
+          metaView.setTranslationX?.(0);
+          metaView.setAlpha?.(1);
+        }
       } catch {
         // Ignore
       }
@@ -598,7 +1081,7 @@ export function animateTrackSwipeTransition(
   try {
     const density = getDensity();
     const exitPx = (direction === 'next' ? -distanceDip : distanceDip) * density;
-    const exitRot = direction === 'next' ? -4 : 4;
+    const exitRot = direction === 'next' ? -3.5 : 3.5;
     nativeView.animate?.()?.cancel?.();
     centerPivot(nativeView);
     const outAnim = nativeView
@@ -607,10 +1090,25 @@ export function animateTrackSwipeTransition(
       .rotation(exitRot)
       .alpha(0.1)
       .setDuration(durationOutMs);
-    const interp = createEmphasizedDecelerate();
-    if (interp) {
-      outAnim.setInterpolator(interp);
+    const outInterp = createAccelerateInterpolator() ?? createEmphasizedDecelerate();
+    if (outInterp) {
+      outAnim.setInterpolator(outInterp);
     }
+
+    if (metaView) {
+      const metaExitPx = exitPx * 0.28;
+      metaView.animate?.()?.cancel?.();
+      const metaOut = metaView
+        .animate()
+        .translationX(metaExitPx)
+        .alpha(0)
+        .setDuration(durationOutMs);
+      if (outInterp) {
+        metaOut.setInterpolator(outInterp);
+      }
+      metaOut.start();
+    }
+
     const runnable = createRunnable(commitAndSlideIn);
     if (runnable && typeof outAnim.withEndAction === 'function') {
       outAnim.withEndAction(runnable);

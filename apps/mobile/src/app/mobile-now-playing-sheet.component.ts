@@ -14,6 +14,8 @@ import {
 import { isAndroid } from '@nativescript/core';
 import { LoopMode, LyricsParser, TrackModel } from '@dyad/core';
 import {
+  DYAD_MOTION_DURATION,
+  DYAD_MOTION_GESTURE,
   DpDrawerComponent,
   DpIconComponent,
   DpLoveComponent,
@@ -24,6 +26,7 @@ import {
 import { MobileAppStateService } from './mobile-app-state.service';
 import {
   animateCrossfadeScaleIn,
+  animateRowTap,
   animateScaleSpring,
   animateSharedHeroIn,
   animateSharedHeroOut,
@@ -31,7 +34,10 @@ import {
   animateSnapBack,
   animateTapBounce,
   animateTrackSwipeTransition,
+  computeDismissDragVisuals,
+  resolveTrackSwipeDirection,
   setNativeDragTransform,
+  shouldDismissSheet,
 } from './mobile-motion';
 
 @Component({
@@ -52,155 +58,222 @@ import {
       <div
         class="m-np-overlay"
         #npOverlay
-        [style.backgroundColor]="state.mainBg()"
+        [style.backgroundColor]="state.surface0()"
       >
-        <!-- Drag handle affordance -->
-        <div class="m-np-grabber-row" (pan)="onNowPlayingPan($event, false)">
-          <div class="m-np-grabber"></div>
-        </div>
+        <!-- Layered Ambient Backdrop & Subtle Scrim (zero blur/GPU stall) -->
+        <div class="m-np-ambient" [style.backgroundColor]="ambientBackdropColor()"></div>
+        <div class="m-np-scrim" [style.backgroundColor]="ambientScrimColor()"></div>
 
-        <!-- Header -->
-        <div class="m-np-header" (pan)="onNowPlayingPan($event, false)">
-          <div class="dp-btn m-icon-touch" (tap)="closeSheet()">
-            <dp-icon name="las la-angle-down" [size]="22" [color]="state.primaryText()" />
+        <!-- Foreground Interactive Layer -->
+        <div class="m-np-foreground">
+          <!-- Drag handle affordance -->
+          <div class="m-np-grabber-row" (pan)="onNowPlayingPan($event, false)">
+            <div class="m-np-grabber" [style.backgroundColor]="state.borderStrong()"></div>
           </div>
-          <div class="m-np-header-center">
-            <span class="m-np-header-title" [style.color]="state.secondaryText()">NOW PLAYING</span>
-            @if (qualityLabel()) {
-              <span class="m-np-quality-badge" [style.color]="state.accentColor()">{{ qualityLabel() }}</span>
-            }
-          </div>
-          <div class="dp-btn m-icon-touch" (tap)="state.equalizerOpen.set(true)">
-            <dp-icon name="las la-sliders-h" [size]="20" [color]="state.equalizer.isEnabled() ? state.accentColor() : state.primaryText()" />
-          </div>
-        </div>
 
-        <!-- Cover Art OR Lyrics Panel (swipe down to minimize, swipe left/right to skip track) -->
-        <div class="m-np-stage" (pan)="onNowPlayingPan($event, !showLyrics())">
-          @if (!showLyrics()) {
-            <div
-              class="m-np-art"
-              #npArt
-              [style.width]="state.nowPlayingArtSize()"
-              [style.height]="state.nowPlayingArtSize()"
-              [style.backgroundColor]="coverFallbackColor()"
-            >
-              @if (currentTrack()?.artworkId) {
-                <img class="m-np-art-img" [src]="currentTrack()!.artworkId" />
-              } @else {
-                <dp-icon name="las la-music" [size]="76" color="#ffffff" />
+          <!-- Header -->
+          <div class="m-np-header" (pan)="onNowPlayingPan($event, false)">
+            <div class="dp-btn m-icon-touch" (tap)="tapAndClose($event)">
+              <dp-icon name="las la-angle-down" [size]="22" [color]="state.primaryText()" />
+            </div>
+            <div class="m-np-header-center">
+              <span class="m-np-header-title" [style.color]="state.secondaryText()">NOW PLAYING</span>
+              @if (qualityLabel()) {
+                <div
+                  class="m-np-quality-pill"
+                  [style.backgroundColor]="state.accentSubtle()"
+                  [style.borderColor]="state.borderAccent()"
+                >
+                  <span class="m-np-quality-badge" [style.color]="state.accentColor()">{{ qualityLabel() }}</span>
+                </div>
               }
             </div>
-          } @else {
-            <scroll class="m-np-lyrics-scroll" #npLyrics>
-              <div class="m-np-lyrics-box">
-                @if (state.lyricsLoading()) {
-                  <span class="m-np-lyrics-empty" [style.color]="state.secondaryText()">Loading lyrics...</span>
-                } @else if (syncedLines().length > 0) {
-                  @for (line of syncedLines(); track $index) {
-                    <div class="dp-btn m-lyric-line" (tap)="seekTo(line.startTimeSeconds)">
-                      <span
-                        class="m-lyric-text"
-                        [style.color]="$index === activeLyricIndex() ? state.accentColor() : state.secondaryText()"
-                      >{{ line.text }}</span>
-                    </div>
-                  }
-                } @else if (plainLyrics()) {
-                  <span class="m-np-lyrics-plain" [style.color]="state.primaryText()">{{ plainLyrics() }}</span>
+            <div
+              class="dp-btn m-icon-touch"
+              [style.backgroundColor]="state.equalizer.isEnabled() ? state.accentSubtle() : 'transparent'"
+              (tap)="tapEqualizer($event)"
+            >
+              <dp-icon
+                name="las la-sliders-h"
+                [size]="20"
+                [color]="state.equalizer.isEnabled() ? state.accentColor() : state.primaryText()"
+              />
+            </div>
+          </div>
+
+          <!-- Cover Art OR Lyrics Panel (swipe down to minimize, swipe left/right to skip track) -->
+          <div class="m-np-stage" (pan)="onNowPlayingPan($event, !showLyrics())">
+            @if (!showLyrics()) {
+              <div
+                class="m-np-art"
+                #npArt
+                [style.width]="state.nowPlayingArtSize()"
+                [style.height]="state.nowPlayingArtSize()"
+                [style.backgroundColor]="coverFallbackColor()"
+                [style.borderColor]="state.borderDefault()"
+              >
+                @if (currentTrack()?.artworkId) {
+                  <img class="m-np-art-img" [src]="currentTrack()!.artworkId" />
                 } @else {
-                  <span class="m-np-lyrics-empty" [style.color]="state.secondaryText()">No lyrics available for this track.</span>
+                  <dp-icon name="las la-music" [size]="76" color="#ffffff" />
                 }
               </div>
-            </scroll>
-          }
-        </div>
+            } @else {
+              <scroll class="m-np-lyrics-scroll" #npLyrics>
+                <div class="m-np-lyrics-box">
+                  @if (state.lyricsLoading()) {
+                    <span class="m-np-lyrics-empty" [style.color]="state.secondaryText()">Loading lyrics...</span>
+                  } @else if (syncedLines().length > 0) {
+                    @for (line of syncedLines(); track $index) {
+                      <div
+                        class="dp-btn m-lyric-line"
+                        [style.backgroundColor]="$index === activeLyricIndex() ? state.accentSubtle() : 'transparent'"
+                        (tap)="seekTo(line.startTimeSeconds)"
+                      >
+                        <span
+                          [class]="$index === activeLyricIndex() ? 'm-lyric-text-active' : 'm-lyric-text'"
+                          [style.color]="$index === activeLyricIndex() ? state.accentColor() : state.secondaryText()"
+                        >{{ line.text }}</span>
+                      </div>
+                    }
+                  } @else if (plainLyrics()) {
+                    <span class="m-np-lyrics-plain" [style.color]="state.primaryText()">{{ plainLyrics() }}</span>
+                  } @else {
+                    <span class="m-np-lyrics-empty" [style.color]="state.secondaryText()">No lyrics available for this track.</span>
+                  }
+                </div>
+              </scroll>
+            }
+          </div>
 
-        <!-- Track Info + Love -->
-        <div class="m-np-meta-row" (pan)="onNowPlayingPan($event, true)">
-          <div class="m-np-meta-text">
-            <span class="m-np-title" [style.color]="state.primaryText()">{{ currentTrack()?.title || 'Nothing Playing' }}</span>
-            <span class="m-np-artist" [style.color]="state.secondaryText()">{{ currentTrack()?.artists?.join(', ') || '' }}</span>
-          </div>
-          <div class="m-np-feedback">
-            <dp-love
-              [love]="currentTrack()?.love ?? 0"
-              [size]="20"
-              [accentColor]="state.accentColor()"
-              (loveChange)="state.updateCurrentTrackLove($event)"
-            />
-          </div>
-        </div>
+          <!-- Track Info + Love (choreographed with artwork on horizontal track swipes; zero star ratings) -->
+          <div class="m-np-meta-block" #npMetaBlock (pan)="onNowPlayingPan($event, true)">
+            <div class="m-np-meta-row">
+              <div class="m-np-meta-text">
+                <span class="m-np-title" [style.color]="state.primaryText()">{{ currentTrack()?.title || 'Nothing Playing' }}</span>
+                <span class="m-np-artist" [style.color]="state.secondaryText()">{{ currentTrack()?.artists?.join(', ') || '' }}</span>
+              </div>
+              <div class="m-np-feedback">
+                <dp-love
+                  [love]="currentTrack()?.love ?? 0"
+                  [size]="22"
+                  [accentColor]="state.accentColor()"
+                  (loveChange)="state.updateCurrentTrackLove($event)"
+                />
+              </div>
+            </div>
 
-        @if (currentTrack()?.albumTitle) {
-          <div class="m-np-album-row" (pan)="onNowPlayingPan($event, true)">
-            <span class="m-np-album" [style.color]="state.secondaryText()">{{ currentTrack()!.albumTitle }}</span>
+            @if (currentTrack()?.albumTitle) {
+              <div class="m-np-album-row">
+                <span class="m-np-album" [style.color]="state.mutedText()">{{ currentTrack()!.albumTitle }}</span>
+              </div>
+            }
           </div>
-        }
 
-        <!-- Scrubber (Native Material 3 / UIKit Slider by default, optional Wave Progress) -->
-        <div class="m-np-scrubber">
-          @if (state.useWaveScrubber()) {
-            <dp-wave-progress
-              [progressSeconds]="playbackState().progress.progressSeconds"
-              [totalSeconds]="playbackState().progress.totalSeconds"
-              [isPlaying]="playbackState().canPause"
-              [showWave]="true"
-              [thick]="true"
-              [accentColor]="state.accentColor()"
-              (seekSeconds)="seekTo($event)"
-            />
-          } @else {
-            <M3Slider
-              #npSlider
-              class="m-np-slider"
-              [minValue]="0"
-              [maxValue]="sliderMaxSeconds()"
-              [color]="state.accentColor()"
-              [trackFillColor]="state.accentColor()"
-              [thumbColor]="state.accentColor()"
-              [trackBackgroundColor]="state.borderColor()"
-              (loaded)="onSliderLoaded($event)"
-              (valueChange)="onSliderValueChange($event)"
-            />
-          }
-          <div class="m-np-times">
-            <span class="m-time-text" [style.color]="state.secondaryText()">{{ state.formatDuration(displayedProgressSeconds()) }}</span>
-            <span class="m-time-text" [style.color]="state.secondaryText()">{{ state.formatDuration(playbackState().progress.totalSeconds) }}</span>
+          <!-- Scrubber (Native Material 3 / UIKit Slider by default, optional Wave Progress) -->
+          <div class="m-np-scrubber">
+            @if (state.useWaveScrubber()) {
+              <dp-wave-progress
+                [progressSeconds]="playbackState().progress.progressSeconds"
+                [totalSeconds]="playbackState().progress.totalSeconds"
+                [isPlaying]="playbackState().canPause"
+                [showWave]="true"
+                [thick]="true"
+                [accentColor]="state.accentColor()"
+                (seekSeconds)="seekTo($event)"
+              />
+            } @else {
+              <M3Slider
+                #npSlider
+                class="m-np-slider"
+                [minValue]="0"
+                [maxValue]="sliderMaxSeconds()"
+                [color]="state.accentColor()"
+                [trackFillColor]="state.accentColor()"
+                [thumbColor]="state.accentColor()"
+                [trackBackgroundColor]="state.sliderTrackBg()"
+                (loaded)="onSliderLoaded($event)"
+                (valueChange)="onSliderValueChange($event)"
+              />
+            }
+            <div class="m-np-times">
+              <span class="m-time-text" [style.color]="state.secondaryText()">{{ state.formatDuration(displayedProgressSeconds()) }}</span>
+              <span class="m-time-text m-time-text-right" [style.color]="state.secondaryText()">{{ state.formatDuration(playbackState().progress.totalSeconds) }}</span>
+            </div>
           </div>
-        </div>
 
-        <!-- Touch Transport Controls -->
-        <div class="m-np-controls">
-          <div class="dp-btn m-icon-touch" (tap)="state.playback.toggleIsShuffled()">
-            <dp-icon name="las la-random" [size]="22" [color]="playbackState().isShuffled ? state.accentColor() : state.secondaryText()" />
+          <!-- Touch Transport Controls -->
+          <div class="m-np-controls">
+            <div
+              class="dp-btn m-icon-touch"
+              [style.backgroundColor]="playbackState().isShuffled ? state.accentSoft() : 'transparent'"
+              (tap)="tapShuffle($event)"
+            >
+              <dp-icon
+                name="las la-random"
+                [size]="21"
+                [color]="playbackState().isShuffled ? state.accentColor() : state.secondaryText()"
+              />
+            </div>
+            <div class="dp-btn m-np-transport-btn" (tap)="skipTrackAnimated('previous', $event)">
+              <dp-icon name="las la-step-backward" [size]="28" [color]="state.primaryText()" />
+            </div>
+            <div
+              class="dp-btn m-np-play-circle"
+              [style.backgroundColor]="state.accentColor()"
+              (tap)="togglePlayWithBounce($event)"
+            >
+              <dp-icon
+                [name]="playbackState().canPause ? 'las la-pause' : 'las la-play'"
+                [size]="30"
+                [color]="state.primaryButtonText()"
+              />
+            </div>
+            <div class="dp-btn m-np-transport-btn" (tap)="skipTrackAnimated('next', $event)">
+              <dp-icon name="las la-step-forward" [size]="28" [color]="state.primaryText()" />
+            </div>
+            <div
+              class="dp-btn m-icon-touch"
+              [style.backgroundColor]="playbackState().loopMode !== LoopMode.None ? state.accentSoft() : 'transparent'"
+              (tap)="tapLoop($event)"
+            >
+              <dp-icon
+                [name]="loopIcon()"
+                [size]="21"
+                [color]="playbackState().loopMode !== LoopMode.None ? state.accentColor() : state.secondaryText()"
+              />
+            </div>
           </div>
-          <div class="dp-btn m-icon-touch" (tap)="skipTrackAnimated('previous', $event)">
-            <dp-icon name="las la-step-backward" [size]="28" [color]="state.primaryText()" />
-          </div>
-          <div class="dp-btn m-np-play-circle" [style.backgroundColor]="state.accentColor()" (tap)="togglePlayWithBounce($event)">
-            <dp-icon [name]="playbackState().canPause ? 'las la-pause' : 'las la-play'" [size]="30" color="#ffffff" />
-          </div>
-          <div class="dp-btn m-icon-touch" (tap)="skipTrackAnimated('next', $event)">
-            <dp-icon name="las la-step-forward" [size]="28" [color]="state.primaryText()" />
-          </div>
-          <div class="dp-btn m-icon-touch" (tap)="state.playback.toggleLoopMode()">
-            <dp-icon [name]="loopIcon()" [size]="22" [color]="playbackState().loopMode !== LoopMode.None ? state.accentColor() : state.secondaryText()" />
-          </div>
-        </div>
 
-        <!-- Bottom Action Bar (Lyrics / Queue / EQ) -->
-        <div class="m-np-actions">
-          <div class="dp-btn m-np-action-btn" (tap)="toggleLyrics()">
-            <dp-icon name="las la-microphone" [size]="18" [color]="showLyrics() ? state.accentColor() : state.secondaryText()" />
-            <span class="m-np-action-label" [style.color]="showLyrics() ? state.accentColor() : state.secondaryText()">Lyrics</span>
-          </div>
-          <div class="dp-btn m-np-action-btn" (tap)="state.queueOpen.set(true)">
-            <dp-icon name="las la-list-ul" [size]="18" [color]="state.secondaryText()" />
-            <span class="m-np-action-label" [style.color]="state.secondaryText()">Queue ({{ playbackState().queue.length }})</span>
-          </div>
-          <div class="dp-btn m-np-action-btn" (tap)="state.equalizerOpen.set(true)">
-            <dp-icon name="las la-sliders-h" [size]="18" [color]="state.equalizer.isEnabled() ? state.accentColor() : state.secondaryText()" />
-            <span class="m-np-action-label" [style.color]="state.equalizer.isEnabled() ? state.accentColor() : state.secondaryText()">EQ</span>
+          <!-- Bottom Action Bar (Lyrics / Queue / EQ) -->
+          <div class="m-np-actions">
+            <div
+              class="dp-btn m-np-action-btn"
+              [style.backgroundColor]="showLyrics() ? state.accentSoft() : 'transparent'"
+              [style.borderColor]="showLyrics() ? state.borderAccent() : 'transparent'"
+              (tap)="toggleLyrics($event)"
+            >
+              <dp-icon name="las la-microphone" [size]="18" [color]="showLyrics() ? state.accentColor() : state.secondaryText()" />
+              <span class="m-np-action-label" [style.color]="showLyrics() ? state.accentColor() : state.secondaryText()">Lyrics</span>
+            </div>
+            <div
+              class="dp-btn m-np-action-btn"
+              [style.backgroundColor]="state.queueOpen() ? state.accentSoft() : 'transparent'"
+              [style.borderColor]="state.queueOpen() ? state.borderAccent() : 'transparent'"
+              (tap)="tapQueue($event)"
+            >
+              <dp-icon name="las la-list-ul" [size]="18" [color]="state.queueOpen() ? state.accentColor() : state.secondaryText()" />
+              <span class="m-np-action-label" [style.color]="state.queueOpen() ? state.accentColor() : state.secondaryText()">Queue ({{ playbackState().queue.length }})</span>
+            </div>
+            <div
+              class="dp-btn m-np-action-btn"
+              [style.backgroundColor]="state.equalizer.isEnabled() ? state.accentSoft() : 'transparent'"
+              [style.borderColor]="state.equalizer.isEnabled() ? state.borderAccent() : 'transparent'"
+              (tap)="tapEqualizer($event)"
+            >
+              <dp-icon name="las la-sliders-h" [size]="18" [color]="state.equalizer.isEnabled() ? state.accentColor() : state.secondaryText()" />
+              <span class="m-np-action-label" [style.color]="state.equalizer.isEnabled() ? state.accentColor() : state.secondaryText()">EQ</span>
+            </div>
           </div>
         </div>
 
@@ -213,11 +286,18 @@ import {
           (openChange)="state.queueOpen.set($event)"
         >
           <div class="m-list-fill">
-            <dp-virtual-list [items]="playbackState().queue" [itemHeight]="60">
+            <dp-virtual-list [items]="playbackState().queue" [itemHeight]="62" [trackBy]="trackByPath">
               <ng-template let-track>
-                <div class="m-track-row">
-                  <div class="dp-btn m-track-row-main" (tap)="playQueued(track)">
-                    <div class="m-track-thumb" [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)">
+                <div
+                  class="m-track-row"
+                  [style.backgroundColor]="currentTrack()?.path === track.path ? state.selectedBg() : 'transparent'"
+                >
+                  <div class="dp-btn m-track-row-main" (tap)="playQueued(track, $event)">
+                    <div
+                      class="m-track-thumb"
+                      [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)"
+                      [style.borderColor]="state.borderColor()"
+                    >
                       @if (track.artworkId) {
                         <img class="m-mini-img" [src]="track.artworkId" />
                       } @else {
@@ -229,7 +309,7 @@ import {
                       <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
                     </div>
                     @if (currentTrack()?.path === track.path) {
-                      <dp-playback-indicator [isPlaying]="playbackState().canPause" [color]="state.accentColor()" />
+                      <dp-playback-indicator [playing]="playbackState().canPause" [color]="state.accentColor()" />
                     }
                     <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                   </div>
@@ -255,6 +335,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
 
   private readonly npOverlayRef = viewChild<ElementRef>('npOverlay');
   private readonly npArtRef = viewChild<ElementRef>('npArt');
+  private readonly npMetaBlockRef = viewChild<ElementRef>('npMetaBlock');
   private readonly npLyricsRef = viewChild<ElementRef>('npLyrics');
   private readonly npSliderRef = viewChild<ElementRef>('npSlider');
 
@@ -270,6 +351,11 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
   private panAxis: 'none' | 'vertical' | 'horizontal' = 'none';
   private lastPanDx = 0;
   private lastPanDy = 0;
+  private lastPanTimeMs = 0;
+  private panVelocityX = 0;
+  private panVelocityY = 0;
+
+  readonly trackByPath = (_index: number, item: TrackModel): string => item.path;
 
   readonly playbackState = computed(() => this.state.playback.state());
   readonly currentTrack = computed(() => this.playbackState().currentTrack);
@@ -293,6 +379,16 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     return this.state.colorForKey(t?.albumKey || t?.title || 'dyad');
   });
 
+  readonly ambientBackdropColor = computed(() => {
+    const t = this.currentTrack();
+    const baseHex = t?.artworkId ? this.state.accentColor() : this.coverFallbackColor();
+    return this.state.ambientTintForColor(baseHex);
+  });
+
+  readonly ambientScrimColor = computed(() =>
+    this.state.isLightTheme() ? 'rgba(246, 247, 251, 0.35)' : 'rgba(10, 12, 18, 0.28)'
+  );
+
   readonly loopIcon = computed(() =>
     this.playbackState().loopMode === LoopMode.One ? 'las la-redo-alt' : 'las la-sync'
   );
@@ -310,20 +406,26 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
         this.lastShowLyrics = this.showLyrics();
         this.lastCanPause = this.playbackState().canPause;
 
-        animateSlideFadeIn(overlayEl, 18, 240);
+        animateSlideFadeIn(overlayEl, 22, DYAD_MOTION_DURATION.screen);
         if (artEl) {
           const fromRect = this.state.nowPlayingHeroRect();
-          this.heroAnimatingUntil = Date.now() + 330;
-          animateSharedHeroIn(artEl, fromRect, 300);
+          this.heroAnimatingUntil = Date.now() + DYAD_MOTION_DURATION.sheet + 20;
+          animateSharedHeroIn(artEl, fromRect, DYAD_MOTION_DURATION.sheet);
 
           if (!this.playbackState().canPause) {
             this.clearPauseSettleTimer();
             this.pauseSettleTimer = setTimeout(() => {
               const latestArt = this.npArtRef();
-              if (this.state.nowPlayingOpen() && !this.isClosing && !this.showLyrics() && !this.playbackState().canPause && latestArt) {
-                animateScaleSpring(latestArt, 0.92, 240);
+              if (
+                this.state.nowPlayingOpen() &&
+                !this.isClosing &&
+                !this.showLyrics() &&
+                !this.playbackState().canPause &&
+                latestArt
+              ) {
+                animateScaleSpring(latestArt, 0.94, DYAD_MOTION_DURATION.normal);
               }
-            }, 340);
+            }, DYAD_MOTION_DURATION.sheet + 30);
           }
         }
       } else if (!open) {
@@ -365,7 +467,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
       }
     });
 
-    // Breathing scale on album artwork when playback pauses (0.92) or resumes (1.0)
+    // Breathing scale on album artwork when playback pauses (0.94) or resumes (1.0)
     effect(() => {
       const open = this.state.nowPlayingOpen();
       const canPause = this.playbackState().canPause;
@@ -378,7 +480,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
       if (this.lastCanPause !== null && this.lastCanPause !== canPause) {
         this.clearPauseSettleTimer();
         if (Date.now() >= this.heroAnimatingUntil) {
-          animateScaleSpring(artEl, canPause ? 1.0 : 0.92, 260);
+          animateScaleSpring(artEl, canPause ? 1.0 : 0.94, DYAD_MOTION_DURATION.screen);
         }
       }
       this.lastCanPause = canPause;
@@ -396,9 +498,9 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
       }
       if (this.lastShowLyrics !== null && this.lastShowLyrics !== lyricsVisible) {
         if (lyricsVisible && lyricsEl) {
-          animateCrossfadeScaleIn(lyricsEl, 200, 1.0);
+          animateCrossfadeScaleIn(lyricsEl, DYAD_MOTION_DURATION.normal, 1.0);
         } else if (!lyricsVisible && artEl) {
-          animateCrossfadeScaleIn(artEl, 220, this.playbackState().canPause ? 1.0 : 0.92);
+          animateCrossfadeScaleIn(artEl, DYAD_MOTION_DURATION.normal, this.playbackState().canPause ? 1.0 : 0.94);
         }
       }
       this.lastShowLyrics = lyricsVisible;
@@ -414,6 +516,11 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     this.state.registerNowPlayingCloseHandler(null);
   }
 
+  tapAndClose(event: unknown): void {
+    animateTapBounce(event);
+    this.closeSheet();
+  }
+
   closeSheet(): void {
     if (!this.state.nowPlayingOpen() || this.isClosing) {
       return;
@@ -422,11 +529,17 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     this.clearPauseSettleTimer();
     this.state.queueOpen.set(false);
     const toRect = this.state.measureMiniThumbRect() ?? this.state.nowPlayingHeroRect();
-    animateSharedHeroOut(this.npArtRef(), toRect, this.npOverlayRef(), 220, () => {
-      this.isClosing = false;
-      this.state.nowPlayingOpen.set(false);
-      this.state.nowPlayingHeroRect.set(null);
-    });
+    animateSharedHeroOut(
+      this.npArtRef(),
+      toRect,
+      this.npOverlayRef(),
+      DYAD_MOTION_DURATION.normal,
+      () => {
+        this.isClosing = false;
+        this.state.nowPlayingOpen.set(false);
+        this.state.nowPlayingHeroRect.set(null);
+      }
+    );
   }
 
   togglePlayWithBounce(event: unknown): void {
@@ -434,11 +547,31 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     void this.state.playback.togglePlaybackAsync();
   }
 
+  tapShuffle(event: unknown): void {
+    animateTapBounce(event);
+    this.state.playback.toggleIsShuffled();
+  }
+
+  tapLoop(event: unknown): void {
+    animateTapBounce(event);
+    this.state.playback.toggleLoopMode();
+  }
+
+  tapQueue(event: unknown): void {
+    animateTapBounce(event);
+    this.state.queueOpen.set(true);
+  }
+
+  tapEqualizer(event: unknown): void {
+    animateTapBounce(event);
+    this.state.equalizerOpen.set(true);
+  }
+
   skipTrackAnimated(direction: 'next' | 'previous', event?: unknown): void {
     if (event) {
       animateTapBounce(event);
     }
-    const targetScale = this.playbackState().canPause ? 1.0 : 0.92;
+    const targetScale = this.playbackState().canPause ? 1.0 : 0.94;
     const artEl = this.showLyrics() ? null : this.npArtRef();
     animateTrackSwipeTransition(
       artEl,
@@ -451,9 +584,10 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
         }
       },
       120,
-      140,
-      230,
-      targetScale
+      DYAD_MOTION_DURATION.micro,
+      DYAD_MOTION_DURATION.normal,
+      targetScale,
+      this.npMetaBlockRef()
     );
   }
 
@@ -464,11 +598,15 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     const state = Number(args?.state ?? 0);
     const dx = Number(args?.deltaX ?? 0);
     const dy = Number(args?.deltaY ?? 0);
+    const now = Date.now();
 
     if (state === 1) {
       this.panAxis = 'none';
       this.lastPanDx = 0;
       this.lastPanDy = 0;
+      this.lastPanTimeMs = now;
+      this.panVelocityX = 0;
+      this.panVelocityY = 0;
       return;
     }
 
@@ -479,26 +617,40 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
         }
         if (allowHorizontalSwipe && Math.abs(dx) > Math.abs(dy) * 1.15) {
           this.panAxis = 'horizontal';
-        } else if (dy > 0) {
-          this.panAxis = 'vertical';
         } else {
-          return;
+          this.panAxis = 'vertical';
         }
       }
 
+      const dt = Math.max(1, now - this.lastPanTimeMs);
+      this.panVelocityX = (dx - this.lastPanDx) / dt;
+      this.panVelocityY = (dy - this.lastPanDy) / dt;
       this.lastPanDx = dx;
       this.lastPanDy = dy;
+      this.lastPanTimeMs = now;
 
       if (this.panAxis === 'vertical') {
-        const clampedDy = Math.max(0, dy);
-        const alpha = 1 - Math.min(0.28, clampedDy / 420);
-        setNativeDragTransform(this.npOverlayRef(), 0, clampedDy, 0, alpha);
+        const visuals = computeDismissDragVisuals(dy);
+        setNativeDragTransform(
+          this.npOverlayRef(),
+          0,
+          visuals.translateY,
+          0,
+          visuals.alpha,
+          visuals.scale
+        );
       } else if (this.panAxis === 'horizontal') {
         const artEl = this.npArtRef();
+        const baseScale = this.playbackState().canPause ? 1.0 : 0.94;
         if (artEl) {
-          const rot = Math.max(-9, Math.min(9, dx * 0.035));
-          const alpha = 1 - Math.min(0.35, Math.abs(dx) / 260);
-          setNativeDragTransform(artEl, dx, 0, rot, alpha);
+          const rot = Math.max(-8, Math.min(8, dx * 0.032));
+          const alpha = 1 - Math.min(0.32, Math.abs(dx) / 260);
+          setNativeDragTransform(artEl, dx, 0, rot, alpha, baseScale);
+        }
+        const metaEl = this.npMetaBlockRef();
+        if (metaEl) {
+          const metaAlpha = 1 - Math.min(0.45, Math.abs(dx) / 220);
+          setNativeDragTransform(metaEl, dx * 0.22, 0, 0, metaAlpha, 1.0);
         }
       }
       return;
@@ -508,30 +660,41 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
       const axis = this.panAxis;
       const finalDx = Number.isFinite(dx) && dx !== 0 ? dx : this.lastPanDx;
       const finalDy = Number.isFinite(dy) && dy !== 0 ? dy : this.lastPanDy;
+      const finalVelX = this.panVelocityX;
+      const finalVelY = this.panVelocityY;
       this.panAxis = 'none';
       this.lastPanDx = 0;
       this.lastPanDy = 0;
+      this.panVelocityX = 0;
+      this.panVelocityY = 0;
 
       if (axis === 'vertical') {
-        if (finalDy > 85) {
+        if (shouldDismissSheet(finalDy, finalVelY)) {
           this.closeSheet();
         } else {
-          animateSnapBack(this.npOverlayRef(), 220, 1.0);
+          animateSnapBack(this.npOverlayRef(), DYAD_MOTION_DURATION.normal, 1.0);
         }
       } else if (axis === 'horizontal') {
-        const targetScale = this.playbackState().canPause ? 1.0 : 0.92;
-        if (finalDx < -60) {
-          this.skipTrackAnimated('next');
-        } else if (finalDx > 60) {
-          this.skipTrackAnimated('previous');
+        const targetScale = this.playbackState().canPause ? 1.0 : 0.94;
+        const dir = resolveTrackSwipeDirection(
+          finalDx,
+          finalVelX,
+          DYAD_MOTION_GESTURE.swipeTrackThresholdDp
+        );
+        if (dir) {
+          this.skipTrackAnimated(dir);
         } else {
-          animateSnapBack(this.npArtRef(), 220, targetScale);
+          animateSnapBack(this.npArtRef(), DYAD_MOTION_DURATION.normal, targetScale);
+          animateSnapBack(this.npMetaBlockRef(), DYAD_MOTION_DURATION.normal, 1.0);
         }
       }
     }
   }
 
-  toggleLyrics(): void {
+  toggleLyrics(event?: unknown): void {
+    if (event) {
+      animateTapBounce(event);
+    }
     const next = !this.showLyrics();
     this.showLyrics.set(next);
     if (next) {
@@ -574,7 +737,6 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
   }
 
   onSliderValueChange(args: any): void {
-    // Ignore programmatic [value] syncs from the 100ms playback poll!
     if (this.isProgrammaticSliderSync) {
       return;
     }
@@ -588,7 +750,6 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
       }
       return;
     }
-    // Non-Android fallback (e.g. iOS UISlider): only seek if user moved noticeably away from current progress
     if (Math.abs(sec - this.playbackState().progress.progressSeconds) > 0.75) {
       this.seekTo(sec);
     }
@@ -598,12 +759,16 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     void this.state.playback.skipToSecondsAsync(seconds);
   }
 
-  playQueued(track: TrackModel): void {
+  playQueued(track: TrackModel, event?: unknown): void {
+    if (event) {
+      animateRowTap(event);
+    }
     void this.state.playback.playQueuedTrackAsync(track);
   }
 
   openTrackMenu(track: TrackModel, event?: any): void {
     event?.stopPropagation?.();
+    animateTapBounce(event);
     this.state.openTrackMenu(track);
   }
 

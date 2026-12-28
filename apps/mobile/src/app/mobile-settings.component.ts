@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, inject, signal } 
 import { DpIconComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
 import { pickAndroidFolderAsync } from './mobile-folder-picker';
+import { animateRowTap, animateTapBounce } from './mobile-motion';
 
 @Component({
   selector: 'dp-mobile-settings',
@@ -13,21 +14,31 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
     <scroll class="m-scroll-fill">
       <div class="m-settings-inner">
         <!-- Appearance / 12 Built-in Themes -->
-        <span class="m-section-label" [style.color]="state.secondaryText()">APPEARANCE</span>
-        <div class="m-card" [style.backgroundColor]="state.cardBg()" [style.borderColor]="state.borderColor()">
-          <span class="m-card-heading" [style.color]="state.primaryText()">Theme ({{ state.appearance.selectedTheme().name }})</span>
+        <span class="m-settings-section-label" [style.color]="state.mutedText()">APPEARANCE</span>
+        <div
+          class="m-card"
+          [style.backgroundColor]="state.surface2()"
+          [style.borderColor]="state.borderColor()"
+        >
+          <span class="m-card-heading" [style.color]="state.primaryText()">Theme · {{ state.appearance.selectedTheme().name }}</span>
           <div class="m-theme-grid">
             @for (theme of state.appearance.themes(); track theme.name) {
               <div
                 class="dp-btn m-theme-chip"
-                [style.borderColor]="state.appearance.selectedTheme().name === theme.name ? theme.coreColors.accentColor : state.borderColor()"
-                (tap)="state.appearance.selectThemeByName(theme.name)"
+                [style.backgroundColor]="state.appearance.selectedTheme().name === theme.name ? state.accentSubtle() : 'transparent'"
+                [style.borderColor]="state.appearance.selectedTheme().name === theme.name ? theme.coreColors.accentColor : state.borderDefault()"
+                (tap)="selectTheme(theme.name, $event)"
               >
                 <div class="m-theme-swatch" [style.backgroundColor]="theme.coreColors.accentColor"></div>
-                <span class="m-theme-name" [style.color]="state.primaryText()">{{ theme.name }}</span>
+                <span
+                  class="m-theme-name"
+                  [style.color]="state.appearance.selectedTheme().name === theme.name ? state.accentColor() : state.primaryText()"
+                >{{ theme.name }}</span>
               </div>
             }
           </div>
+
+          <div class="m-hairline" [style.backgroundColor]="state.borderColor()"></div>
 
           <div class="m-toggle-list">
             <div class="m-switch-row">
@@ -44,7 +55,7 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
             <div class="m-switch-row">
               <span
                 class="m-switch-label"
-                [style.color]="state.settings.settings().followSystemTheme ? state.secondaryText() : state.primaryText()"
+                [style.color]="state.settings.settings().followSystemTheme ? state.mutedText() : state.primaryText()"
               >Use light background</span>
               <M3Switch
                 class="m-switch-control"
@@ -70,9 +81,13 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
         </div>
 
         <!-- Audio & Equalizer -->
-        <span class="m-section-label" [style.color]="state.secondaryText()">AUDIO &amp; PLAYBACK</span>
-        <div class="m-card" [style.backgroundColor]="state.cardBg()" [style.borderColor]="state.borderColor()">
-          <div class="dp-btn m-action-row" (tap)="state.equalizerOpen.set(true)">
+        <span class="m-settings-section-label" [style.color]="state.mutedText()">AUDIO &amp; PLAYBACK</span>
+        <div
+          class="m-card"
+          [style.backgroundColor]="state.surface2()"
+          [style.borderColor]="state.borderColor()"
+        >
+          <div class="dp-btn m-action-row" (tap)="openEqualizer($event)">
             <dp-icon name="las la-sliders-h" [size]="20" [color]="state.accentColor()" />
             <div class="m-track-info">
               <span class="m-row-title" [style.color]="state.primaryText()">10-Band Equalizer</span>
@@ -80,8 +95,10 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
                 {{ state.equalizer.isEnabled() ? 'Enabled · ' + state.equalizer.selectedPresetId() : 'Disabled' }}
               </span>
             </div>
-            <dp-icon name="las la-angle-right" [size]="16" [color]="state.secondaryText()" />
+            <dp-icon name="las la-angle-right" [size]="16" [color]="state.mutedText()" />
           </div>
+
+          <div class="m-hairline" [style.backgroundColor]="state.borderColor()"></div>
 
           <div class="m-toggle-list">
             <div class="m-switch-row">
@@ -113,12 +130,12 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
                   <div
                     class="dp-btn m-lang-pill"
                     [style.backgroundColor]="state.settings.settings().useCrossfade && state.settings.settings().crossfadeDuration === sec ? state.accentColor() : 'transparent'"
-                    [style.borderColor]="state.settings.settings().crossfadeDuration === sec ? state.accentColor() : state.borderColor()"
-                    (tap)="selectCrossfadeDuration(sec)"
+                    [style.borderColor]="state.settings.settings().crossfadeDuration === sec ? state.accentColor() : state.borderDefault()"
+                    (tap)="selectCrossfadeDuration(sec, $event)"
                   >
                     <span
                       class="m-lang-text"
-                      [style.color]="state.settings.settings().useCrossfade && state.settings.settings().crossfadeDuration === sec ? '#ffffff' : state.primaryText()"
+                      [style.color]="state.settings.settings().useCrossfade && state.settings.settings().crossfadeDuration === sec ? state.primaryButtonText() : state.primaryText()"
                     >{{ sec }}s</span>
                   </div>
                 }
@@ -139,19 +156,23 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
         </div>
 
         <!-- Language Selector -->
-        <span class="m-section-label" [style.color]="state.secondaryText()">LANGUAGE ({{ state.translator.currentLanguage().localizedName }})</span>
-        <div class="m-card" [style.backgroundColor]="state.cardBg()" [style.borderColor]="state.borderColor()">
+        <span class="m-settings-section-label" [style.color]="state.mutedText()">LANGUAGE · {{ state.translator.currentLanguage().localizedName }}</span>
+        <div
+          class="m-card"
+          [style.backgroundColor]="state.surface2()"
+          [style.borderColor]="state.borderColor()"
+        >
           <div class="m-lang-wrap">
             @for (lang of state.translator.languages(); track lang.code) {
               <div
                 class="dp-btn m-lang-pill"
                 [style.backgroundColor]="state.translator.currentLanguage().code === lang.code ? state.accentColor() : 'transparent'"
-                [style.borderColor]="state.borderColor()"
-                (tap)="state.translator.applyLanguage(lang.code)"
+                [style.borderColor]="state.translator.currentLanguage().code === lang.code ? state.accentColor() : state.borderDefault()"
+                (tap)="selectLanguage(lang.code, $event)"
               >
                 <span
                   class="m-lang-text"
-                  [style.color]="state.translator.currentLanguage().code === lang.code ? '#ffffff' : state.primaryText()"
+                  [style.color]="state.translator.currentLanguage().code === lang.code ? state.primaryButtonText() : state.primaryText()"
                 >{{ lang.localizedName }}</span>
               </div>
             }
@@ -159,8 +180,12 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
         </div>
 
         <!-- Library & Storage -->
-        <span class="m-section-label" [style.color]="state.secondaryText()">LIBRARY</span>
-        <div class="m-card" [style.backgroundColor]="state.cardBg()" [style.borderColor]="state.borderColor()">
+        <span class="m-settings-section-label" [style.color]="state.mutedText()">LIBRARY</span>
+        <div
+          class="m-card"
+          [style.backgroundColor]="state.surface2()"
+          [style.borderColor]="state.borderColor()"
+        >
           <span class="m-row-sub" [style.color]="state.secondaryText()">
             {{ state.tracks().length }} tracks · {{ state.albums().length }} albums · {{ state.artists().length }} artists
           </span>
@@ -169,11 +194,15 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
           <span class="m-card-heading" [style.color]="state.primaryText()">Watched Folders ({{ state.watchedFolders().length }})</span>
           <div class="m-folder-list">
             @for (folder of state.watchedFolders(); track folder.folderId) {
-              <div class="m-folder-row" [style.borderColor]="state.borderColor()">
+              <div
+                class="m-folder-row"
+                [style.backgroundColor]="state.surface1()"
+                [style.borderColor]="state.borderColor()"
+              >
                 <dp-icon name="las la-folder" [size]="16" [color]="state.accentColor()" />
                 <span class="m-folder-path" [style.color]="state.primaryText()">{{ folder.path }}</span>
                 @if (state.watchedFolders().length > 1) {
-                  <div class="dp-btn m-folder-remove-btn" (tap)="removeFolder(folder.folderId)">
+                  <div class="dp-btn m-folder-remove-btn" (tap)="removeFolder(folder.folderId, $event)">
                     <dp-icon name="las la-times" [size]="14" [color]="state.secondaryText()" />
                   </div>
                 }
@@ -186,6 +215,9 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
               class="m-text-input"
               type="text"
               placeholder="/storage/emulated/0/Download"
+              [style.backgroundColor]="state.searchBoxBg()"
+              [style.color]="state.primaryText()"
+              [style.borderColor]="state.borderDefault()"
               [value]="customFolderPath()"
               (input)="onCustomFolderInput($event)"
             />
@@ -195,7 +227,7 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
               text="Add"
               textTransform="none"
               [backgroundColor]="state.accentColor()"
-              color="#ffffff"
+              [color]="state.primaryButtonText()"
               (tap)="addCustomFolder()"
             />
           </div>
@@ -206,8 +238,8 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
               variant="outline"
               text="Pick Folder"
               textTransform="none"
-              backgroundColor="#1e2230"
-              [borderColor]="state.borderColor()"
+              [backgroundColor]="state.secondaryButtonBg()"
+              [borderColor]="state.borderDefault()"
               borderWidth="1"
               [color]="state.primaryText()"
               (tap)="pickFolder()"
@@ -219,15 +251,19 @@ import { pickAndroidFolderAsync } from './mobile-folder-picker';
               [text]="state.indexer.isIndexing() ? 'Scanning...' : 'Scan Library'"
               [isEnabled]="!state.indexer.isIndexing()"
               [backgroundColor]="state.accentColor()"
-              color="#ffffff"
+              [color]="state.primaryButtonText()"
               (tap)="state.scanLibraryAsync(true)"
             />
           </div>
         </div>
 
         <!-- Runtime Info -->
-        <span class="m-section-label" [style.color]="state.secondaryText()">RUNTIME</span>
-        <div class="m-card" [style.backgroundColor]="state.cardBg()" [style.borderColor]="state.borderColor()">
+        <span class="m-settings-section-label" [style.color]="state.mutedText()">RUNTIME</span>
+        <div
+          class="m-card"
+          [style.backgroundColor]="state.surface2()"
+          [style.borderColor]="state.borderColor()"
+        >
           <span class="m-row-title" [style.color]="state.primaryText()">{{ state.runtimeSummary }}</span>
           <span class="m-row-sub" [style.color]="state.secondaryText()">Shared Rust audio · SQLite · lofty · image engine</span>
         </div>
@@ -239,6 +275,21 @@ export class MobileSettingsComponent {
   readonly state = inject(MobileAppStateService);
   readonly crossfadeDurations: readonly number[] = [2, 5, 8];
   readonly customFolderPath = signal<string>('');
+
+  selectTheme(name: string, event?: unknown): void {
+    animateTapBounce(event);
+    this.state.appearance.selectThemeByName(name);
+  }
+
+  selectLanguage(code: string, event?: unknown): void {
+    animateTapBounce(event);
+    this.state.translator.applyLanguage(code);
+  }
+
+  openEqualizer(event?: unknown): void {
+    animateRowTap(event);
+    this.state.equalizerOpen.set(true);
+  }
 
   onFollowSystemThemeChange(args: any): void {
     const next = Boolean(args?.value);
@@ -283,7 +334,8 @@ export class MobileSettingsComponent {
     }
   }
 
-  selectCrossfadeDuration(seconds: number): void {
+  selectCrossfadeDuration(seconds: number, event?: unknown): void {
+    animateTapBounce(event);
     this.state.settings.set('crossfadeDuration', seconds);
     if (!this.state.settings.settings().useCrossfade) {
       this.state.settings.set('useCrossfade', true);
@@ -308,7 +360,8 @@ export class MobileSettingsComponent {
     }
   }
 
-  async removeFolder(folderId: number): Promise<void> {
+  async removeFolder(folderId: number, event?: unknown): Promise<void> {
+    animateTapBounce(event);
     await this.state.removeWatchedFolderAsync(folderId);
   }
 

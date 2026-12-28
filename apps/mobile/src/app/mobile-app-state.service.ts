@@ -207,13 +207,32 @@ export class MobileAppStateService {
   });
 
   readonly accentColor = computed<string>(() => this.appearance.tokens()['--theme-accent-color'] ?? '#6366f1');
-  readonly mainBg = computed<string>(() => this.appearance.tokens()['--theme-main-background'] ?? '#101218');
-  readonly headerBg = computed<string>(() => this.appearance.tokens()['--theme-header-background'] ?? '#161822');
-  readonly footerBg = computed<string>(() => this.appearance.tokens()['--theme-footer-background'] ?? '#161822');
-  readonly cardBg = computed<string>(() => this.appearance.tokens()['--theme-side-pane-background'] ?? '#141720');
-  readonly primaryText = computed<string>(() => this.appearance.tokens()['--theme-primary-text'] ?? '#f4f6fb');
-  readonly secondaryText = computed<string>(() => this.appearance.tokens()['--theme-secondary-text'] ?? '#8c95aa');
-  readonly borderColor = computed<string>(() => this.appearance.tokens()['--theme-pane-separators'] ?? '#232838');
+  readonly isLightTheme = computed<boolean>(() => this.appearance.isUsingLightTheme());
+  readonly mainBg = computed<string>(() => this.appearance.tokens()['--dp-surface-0'] ?? this.appearance.tokens()['--theme-main-background'] ?? '#101218');
+  readonly surface0 = computed<string>(() => this.mainBg());
+  readonly surface1 = computed<string>(() => this.appearance.tokens()['--dp-surface-1'] ?? this.appearance.tokens()['--theme-side-pane-background'] ?? '#141720');
+  readonly surface2 = computed<string>(() => this.appearance.tokens()['--dp-surface-2'] ?? this.appearance.tokens()['--theme-header-background'] ?? '#161822');
+  readonly surface3 = computed<string>(() => this.appearance.tokens()['--dp-surface-3'] ?? this.appearance.tokens()['--theme-album-cover-background'] ?? '#1c202c');
+  readonly surfaceOverlay = computed<string>(() => this.appearance.tokens()['--dp-surface-overlay'] ?? this.surface2());
+  readonly headerBg = computed<string>(() => this.surface2());
+  readonly footerBg = computed<string>(() => this.surface2());
+  readonly cardBg = computed<string>(() => this.surface1());
+  readonly primaryText = computed<string>(() => this.appearance.tokens()['--dp-text-primary'] ?? this.appearance.tokens()['--theme-primary-text'] ?? '#f4f6fb');
+  readonly secondaryText = computed<string>(() => this.appearance.tokens()['--dp-text-secondary'] ?? this.appearance.tokens()['--theme-secondary-text'] ?? '#8c95aa');
+  readonly mutedText = computed<string>(() => this.appearance.tokens()['--dp-text-muted'] ?? this.secondaryText());
+  readonly borderColor = computed<string>(() => this.appearance.tokens()['--dp-border-subtle'] ?? this.appearance.tokens()['--theme-pane-separators'] ?? 'rgba(255, 255, 255, 0.06)');
+  readonly borderDefault = computed<string>(() => this.appearance.tokens()['--dp-border-default'] ?? 'rgba(255, 255, 255, 0.10)');
+  readonly borderStrong = computed<string>(() => this.appearance.tokens()['--dp-border-strong'] ?? 'rgba(255, 255, 255, 0.16)');
+  readonly borderAccent = computed<string>(() => this.appearance.tokens()['--dp-border-accent'] ?? this.accentColor());
+  readonly accentSoft = computed<string>(() => this.appearance.tokens()['--dp-accent-soft'] ?? 'rgba(99, 102, 241, 0.16)');
+  readonly accentSubtle = computed<string>(() => this.appearance.tokens()['--dp-accent-subtle'] ?? 'rgba(99, 102, 241, 0.10)');
+  readonly selectedBg = computed<string>(() => this.appearance.tokens()['--dp-active-bg'] ?? 'rgba(6, 182, 212, 0.16)');
+  readonly primaryButtonText = computed<string>(() => this.appearance.tokens()['--theme-primary-button-text'] ?? '#ffffff');
+  readonly secondaryButtonBg = computed<string>(() => this.appearance.tokens()['--theme-secondary-button-background'] ?? this.surface3());
+  readonly sliderTrackBg = computed<string>(() => this.appearance.tokens()['--theme-slider-background'] ?? this.surface3());
+  readonly searchBoxBg = computed<string>(() => this.appearance.tokens()['--theme-search-box'] ?? this.surface3());
+  readonly dangerColor = computed<string>(() => this.appearance.tokens()['--dp-danger'] ?? '#e5484d');
+  readonly scrimColor = computed<string>(() => this.appearance.tokens()['--dp-scrim'] ?? 'rgba(8, 10, 15, 0.62)');
 
   private lyricsTrackPath = '';
   private lastTappedTrackPath = '';
@@ -611,8 +630,8 @@ export class MobileAppStateService {
   ): Promise<void> {
     const isError = fallback.severity === 'error';
     const shownNatively = await showMobileSnackbar(message, {
-      backgroundColor: isError ? '#4c1d24' : '#1e2230',
-      textColor: '#f4f6fb',
+      backgroundColor: isError ? '#4c1d24' : this.surface3(),
+      textColor: isError ? '#ffffff' : this.primaryText(),
       actionTextColor: this.accentColor(),
       hideDelay: fallback.autoDismissMs ?? 3000,
     });
@@ -801,13 +820,22 @@ export class MobileAppStateService {
     }
   }
 
-  syncAndroidSystemBarAppearance(isLightBackground: boolean): void {
+  syncAndroidSystemBarAppearance(isLightBackground: boolean, barColorHex?: string): void {
     if (!isAndroid) return;
     try {
       const activity = Application.android?.foregroundActivity || Application.android?.startActivity;
       const win = activity?.getWindow?.();
       if (!win) return;
       const sdk = android.os.Build.VERSION.SDK_INT;
+      if (barColorHex && sdk < 35 && typeof android?.graphics?.Color?.parseColor === 'function') {
+        try {
+          const parsed = android.graphics.Color.parseColor(barColorHex);
+          win.setStatusBarColor?.(parsed);
+          win.setNavigationBarColor?.(parsed);
+        } catch {
+          // Ignore non-hex color strings
+        }
+      }
       if (sdk >= 30) {
         const controller = win.getInsetsController?.();
         if (controller) {
@@ -820,6 +848,28 @@ export class MobileAppStateService {
     } catch {
       // Ignore on unsupported Android builds
     }
+  }
+
+  /**
+   * Produces a soft ambient wash color (RGBA) for the Now Playing backdrop
+   * from the active accent or track fallback key, tuned for dark & light contrast.
+   */
+  ambientTintForColor(hexColor: string): string {
+    const cleaned = (hexColor || '').trim().replace(/^#/, '');
+    let r = 99;
+    let g = 102;
+    let b = 241;
+    if (cleaned.length === 3) {
+      r = parseInt(cleaned[0] + cleaned[0], 16) || r;
+      g = parseInt(cleaned[1] + cleaned[1], 16) || g;
+      b = parseInt(cleaned[2] + cleaned[2], 16) || b;
+    } else if (cleaned.length >= 6) {
+      r = parseInt(cleaned.slice(0, 2), 16) || r;
+      g = parseInt(cleaned.slice(2, 4), 16) || g;
+      b = parseInt(cleaned.slice(4, 6), 16) || b;
+    }
+    const alpha = this.isLightTheme() ? 0.12 : 0.22;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
   private requestAndroidPermissions(): void {

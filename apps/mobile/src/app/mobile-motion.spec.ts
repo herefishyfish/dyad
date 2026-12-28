@@ -1,10 +1,16 @@
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let mockIsAndroid = true;
+let mockIsIOS = false;
 
 vi.mock('@nativescript/core', () => ({
   get isAndroid() {
     return mockIsAndroid;
+  },
+  get isIOS() {
+    return mockIsIOS;
   },
   Screen: {
     mainScreen: { scale: 2.5, widthDIPs: 412, heightDIPs: 915 },
@@ -13,17 +19,27 @@ vi.mock('@nativescript/core', () => ({
 
 import {
   animateCrossfadeScaleIn,
+  animatePillIndicatorIn,
+  animateRowTap,
   animateScaleSpring,
   animateSharedHeroIn,
   animateSharedHeroOut,
   animateSlideFadeIn,
+  animateSlideFadeOut,
   animateTapBounce,
+  animateTrackSwipeTransition,
+  computeDismissDragVisuals,
+  computeRubberBandOffset,
   measureNativeRect,
+  resolveTrackSwipeDirection,
+  setNativeDragTransform,
+  shouldDismissSheet,
 } from './mobile-motion';
 
 interface MockAnimatorCall {
   translationX?: number;
   translationY?: number;
+  rotation?: number;
   scaleX?: number;
   scaleY?: number;
   alpha?: number;
@@ -37,6 +53,7 @@ interface MockAnimatorCall {
 function createMockAndroidView(rect: { x: number; y: number; width: number; height: number }) {
   let tx = 0;
   let ty = 0;
+  let rot = 0;
   let sx = 1;
   let sy = 1;
   let pivotX = rect.width / 2;
@@ -59,6 +76,10 @@ function createMockAndroidView(rect: { x: number; y: number; width: number; heig
       }),
       translationY: vi.fn((v: number) => {
         call.translationY = v;
+        return anim;
+      }),
+      rotation: vi.fn((v: number) => {
+        call.rotation = v;
         return anim;
       }),
       scaleX: vi.fn((v: number) => {
@@ -107,6 +128,9 @@ function createMockAndroidView(rect: { x: number; y: number; width: number; heig
     setTranslationY: vi.fn((v: number) => {
       ty = v;
     }),
+    setRotation: vi.fn((v: number) => {
+      rot = v;
+    }),
     setScaleX: vi.fn((v: number) => {
       sx = v;
     }),
@@ -127,7 +151,7 @@ function createMockAndroidView(rect: { x: number; y: number; width: number; heig
       return true;
     }),
     animate: vi.fn(() => makeAnimator()),
-    _state: () => ({ tx, ty, sx, sy, pivotX, pivotY, alpha }),
+    _state: () => ({ tx, ty, rot, sx, sy, pivotX, pivotY, alpha }),
     _animatorCalls: animatorCalls,
     _posted: posted,
   };
@@ -142,6 +166,7 @@ describe('mobile-motion', () => {
 
   beforeEach(() => {
     mockIsAndroid = true;
+    mockIsIOS = false;
     pathInterpArgs = [];
     overshootArgs = [];
 
@@ -182,19 +207,26 @@ describe('mobile-motion', () => {
     vi.restoreAllMocks();
   });
 
-  it('is crash-safe on non-Android runtimes and invokes hero-out onEnd immediately', () => {
+  it('is crash-safe on non-native runtimes and invokes hero-out / slide-out onEnd immediately', () => {
     mockIsAndroid = false;
+    mockIsIOS = false;
     const view = createMockAndroidView({ x: 10, y: 20, width: 100, height: 100 });
     expect(measureNativeRect({ nativeElement: { android: view } })).toBeNull();
     expect(() => animateSharedHeroIn(view, { x: 0, y: 0, width: 50, height: 50 })).not.toThrow();
     expect(() => animateSlideFadeIn(view)).not.toThrow();
-    expect(() => animateScaleSpring(view, 0.92)).not.toThrow();
+    expect(() => animateScaleSpring(view, 0.94)).not.toThrow();
     expect(() => animateTapBounce(view)).not.toThrow();
+    expect(() => animateRowTap(view)).not.toThrow();
+    expect(() => animatePillIndicatorIn(view)).not.toThrow();
     expect(() => animateCrossfadeScaleIn(view)).not.toThrow();
 
     const onEnd = vi.fn();
     animateSharedHeroOut(view, { x: 0, y: 0, width: 50, height: 50 }, view, 220, onEnd);
     expect(onEnd).toHaveBeenCalledTimes(1);
+
+    const onSlideOutEnd = vi.fn();
+    animateSlideFadeOut(view, 24, 150, onSlideOutEnd);
+    expect(onSlideOutEnd).toHaveBeenCalledTimes(1);
   });
 
   it('measures native rects across ElementRef, tap GestureEventData, and raw Android views', () => {
@@ -214,7 +246,7 @@ describe('mobile-motion', () => {
     expect(measureNativeRect(view)).toEqual({ x: 40, y: 800, width: 110, height: 110 });
   });
 
-  it('performs FLIP shared-element entrance via post(Runnable) with Material 3 Emphasized Decelerate', () => {
+  it('performs FLIP shared-element entrance via post(Runnable) with Dyad standard decelerate', () => {
     const target = createMockAndroidView({ x: 100, y: 200, width: 400, height: 400 });
     const fromRect = { x: 20, y: 900, width: 100, height: 100 };
 
@@ -222,7 +254,6 @@ describe('mobile-motion', () => {
     expect(target.post).toHaveBeenCalledTimes(1);
     expect(target._state().alpha).toBe(0);
 
-    // Execute posted layout runnable
     target._posted[0].run();
 
     expect(target._state().alpha).toBe(1);
@@ -242,7 +273,6 @@ describe('mobile-motion', () => {
     expect(anim?.duration).toBe(300);
     expect(pathInterpArgs).toContainEqual([0.2, 0.0, 0.0, 1.0]);
 
-    // End action restores centered pivot for subsequent play/pause scale animations
     anim?.endAction?.run();
     expect(target._state().pivotX).toBe(200);
     expect(target._state().pivotY).toBe(200);
@@ -261,42 +291,118 @@ describe('mobile-motion', () => {
     expect(heroAnim?.scaleX).toBeCloseTo(0.25);
     expect(heroAnim?.scaleY).toBeCloseTo(0.25);
     expect(heroAnim?.translationX).toBe(-80);
-    // 700px delta minus 32dp * 2.5 scale = 80px overlay downward slide
     expect(heroAnim?.translationY).toBe(620);
     expect(overlayAnim?.alpha).toBe(0);
     expect(overlayAnim?.translationY).toBe(80);
 
-    // Firing withEndAction invokes onEnd once; subsequent safety timeout does not double-fire
     overlayAnim?.endAction?.run();
     vi.advanceTimersByTime(500);
     expect(onEnd).toHaveBeenCalledTimes(1);
 
-    // Safety timer fires even if withEndAction is never called
     const onEndTimeout = vi.fn();
     animateSharedHeroOut(source, toRect, overlay, 220, onEndTimeout);
     vi.advanceTimersByTime(400);
     expect(onEndTimeout).toHaveBeenCalledTimes(1);
   });
 
-  it('animates slide-fade-in, scale spring interpolators, and tap bounce', () => {
+  it('animates slide-fade-in, spring tension 1.15, tap bounce, row tap, and pill reveal', () => {
     const view = createMockAndroidView({ x: 0, y: 0, width: 200, height: 200 });
 
     animateSlideFadeIn(view, 20, 220);
     expect(view._state().alpha).toBe(0);
-    expect(view._state().ty).toBe(50); // 20dp * 2.5 scale
+    expect(view._state().ty).toBe(50);
     const slideAnim = view._animatorCalls.find((c) => c.started);
     expect(slideAnim?.alpha).toBe(1);
     expect(slideAnim?.translationY).toBe(0);
     expect(slideAnim?.duration).toBe(220);
 
     animateScaleSpring(view, 1.0, 260);
-    expect(overshootArgs).toContain(1.1);
+    expect(overshootArgs).toContain(1.15);
 
-    animateScaleSpring(view, 0.92, 260);
+    animateScaleSpring(view, 0.94, 260);
     expect(pathInterpArgs).toContainEqual([0.2, 0.0, 0.0, 1.0]);
 
     animateTapBounce(view);
-    expect(view._state().sx).toBeCloseTo(0.93);
-    expect(view._state().sy).toBeCloseTo(0.93);
+    expect(view._state().sx).toBeCloseTo(0.92);
+    expect(view._state().sy).toBeCloseTo(0.92);
+
+    animateRowTap(view);
+    expect(view._state().sx).toBeCloseTo(0.97);
+    expect(view._state().sy).toBeCloseTo(0.97);
+    expect(pathInterpArgs).toContainEqual([0.22, 1.0, 0.36, 1.0]);
+
+    animatePillIndicatorIn(view, 150);
+    expect(view._state().sx).toBeCloseTo(0.72);
+    expect(view._state().alpha).toBeCloseTo(0.35);
+  });
+
+  it('choreographs artwork and paired metadata during horizontal track swipe transition', () => {
+    const art = createMockAndroidView({ x: 40, y: 120, width: 300, height: 300 });
+    const meta = createMockAndroidView({ x: 40, y: 460, width: 300, height: 60 });
+    const onCommit = vi.fn();
+
+    animateTrackSwipeTransition(art, 'next', onCommit, 120, 120, 220, 1.0, meta);
+    const artOut = art._animatorCalls.find((c) => c.started);
+    const metaOut = meta._animatorCalls.find((c) => c.started);
+    expect(artOut?.translationX).toBe(-300); // -120dp * 2.5 scale
+    expect(artOut?.rotation).toBe(-3.5);
+    expect(metaOut?.alpha).toBe(0);
+    expect(metaOut?.translationX).toBeCloseTo(-84); // 0.28 * -300
+    expect(onCommit).not.toHaveBeenCalled();
+
+    artOut?.endAction?.run();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    const artIn = art._animatorCalls.filter((c) => c.started)[1];
+    const metaIn = meta._animatorCalls.filter((c) => c.started)[1];
+    expect(artIn?.translationX).toBe(0);
+    expect(artIn?.alpha).toBe(1);
+    expect(metaIn?.translationX).toBe(0);
+    expect(metaIn?.alpha).toBe(1);
+  });
+
+  it('computes velocity-aware dismiss, track swipe, and rubber-band drag physics', () => {
+    // Distance-based dismiss (>= 84dp)
+    expect(shouldDismissSheet(84, 0)).toBe(true);
+    expect(shouldDismissSheet(50, 0.1)).toBe(false);
+    // Fast downward flick (>= 36dp and >= 0.45 dp/ms)
+    expect(shouldDismissSheet(40, 0.6)).toBe(true);
+    expect(shouldDismissSheet(-20, 1.0)).toBe(false);
+
+    // Distance & velocity track swipes
+    expect(resolveTrackSwipeDirection(-60, 0)).toBe('next');
+    expect(resolveTrackSwipeDirection(60, 0)).toBe('previous');
+    expect(resolveTrackSwipeDirection(-32, -0.55)).toBe('next');
+    expect(resolveTrackSwipeDirection(32, 0.55)).toBe('previous');
+    expect(resolveTrackSwipeDirection(20, 0.1)).toBeNull();
+
+    // Rubber-band upward drag & progressive downward dismiss scale/alpha
+    expect(computeRubberBandOffset(-100, 22)).toBeLessThan(0);
+    expect(computeRubberBandOffset(-100, 22)).toBeGreaterThan(-22);
+    const up = computeDismissDragVisuals(-80);
+    expect(up.translateY).toBeLessThan(0);
+    expect(up.scale).toBe(1);
+    expect(up.alpha).toBe(1);
+
+    const down = computeDismissDragVisuals(170);
+    expect(down.translateY).toBe(170);
+    expect(down.scale).toBeCloseTo(0.97, 2);
+    expect(down.alpha).toBeCloseTo(0.88, 2);
+
+    const view = createMockAndroidView({ x: 0, y: 0, width: 400, height: 800 });
+    setNativeDragTransform(view, 0, down.translateY, 0, down.alpha, down.scale);
+    expect(view._state().ty).toBe(425);
+    expect(view._state().sx).toBeCloseTo(down.scale, 3);
+  });
+
+  it('keeps apps/mobile/src/app.css MasonKit-safe and free of hardcoded dark surfaces', () => {
+    const cssPath = resolve(__dirname, '../app.css');
+    const raw = readFileSync(cssPath, 'utf-8');
+    const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+
+    expect(stripped).not.toMatch(/:root\b/);
+    expect(stripped).not.toMatch(/::before|::after/);
+    expect(stripped).not.toMatch(/:nth-child/);
+    expect(stripped).not.toMatch(/(^|\s)transition(-[a-z]+)?\s*:/m);
+    expect(stripped).not.toMatch(/#(161822|1e2230|242424|262a38|3e455c)\b/i);
   });
 });
