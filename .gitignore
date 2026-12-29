@@ -6,6 +6,7 @@ tmp/
 .ns-vite-build/
 platforms/
 hooks/
+nsconfig.json
 crates/target/
 *.log
 npm-debug.log*
