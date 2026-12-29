@@ -100,7 +100,7 @@ import { animateRowTap, animateSlideFadeIn, animateTapBounce } from './mobile-mo
                     @if (track.artworkId) {
                       <img class="m-mini-img" [src]="track.artworkId" />
                     } @else if (isCurrentTrack(track)) {
-                      <dp-playback-indicator [playing]="state.playback.state().canPause" color="#ffffff" />
+                      <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive()" color="#ffffff" />
                     } @else {
                       <dp-icon name="las la-music" [size]="16" color="#ffffff" />
                     }
@@ -110,7 +110,7 @@ import { animateRowTap, animateSlideFadeIn, animateTapBounce } from './mobile-mo
                     <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
                   </div>
                   @if (isCurrentTrack(track)) {
-                    <dp-playback-indicator [playing]="state.playback.state().canPause" [color]="state.accentColor()" />
+                    <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive()" [color]="state.accentColor()" />
                   }
                   <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                 </div>

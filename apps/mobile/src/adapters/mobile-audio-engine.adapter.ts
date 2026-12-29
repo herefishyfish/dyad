@@ -76,7 +76,7 @@ export class MobileAudioEngineAdapter implements IAudioEngine {
   private _pollTimer: ReturnType<typeof setInterval> | null = null;
 
   private readonly jniOverride?: AndroidDyadCoreJni;
-  private readonly pollIntervalMs: number;
+  private pollIntervalMs: number;
   private rustHandle = 0;
   private lastEndedSeq = 0;
   private lastPreloadedSeq = 0;
@@ -86,7 +86,23 @@ export class MobileAudioEngineAdapter implements IAudioEngine {
 
   constructor(options?: { jni?: AndroidDyadCoreJni; pollIntervalMs?: number }) {
     this.jniOverride = options?.jni;
-    this.pollIntervalMs = options?.pollIntervalMs ?? 100;
+    this.pollIntervalMs = options?.pollIntervalMs ?? 250;
+  }
+
+  /**
+   * Adjusts playback status polling cadence at runtime (e.g. 100ms while Now Playing
+   * scrubber/lyrics are visible, 250ms while minimized) without interrupting playback.
+   */
+  setPollIntervalMs(intervalMs: number): void {
+    const clamped = Math.max(50, Math.min(2000, Math.round(intervalMs)));
+    if (clamped === this.pollIntervalMs) {
+      return;
+    }
+    this.pollIntervalMs = clamped;
+    if (this._pollTimer !== null) {
+      this.stopPolling();
+      this.startPolling();
+    }
   }
 
   get positionSeconds(): number {
@@ -422,7 +438,7 @@ export class MobileAudioEngineAdapter implements IAudioEngine {
       return;
     }
 
-    const posChanged = Math.abs(snap.positionSeconds - this._positionSeconds) > 0.01;
+    const posChanged = Math.abs(snap.positionSeconds - this._positionSeconds) > 0.05;
     const durChanged = Math.abs(snap.durationSeconds - this._durationSeconds) > 0.01;
     const stateChanged = snap.isPlaying !== this._isPlaying || snap.isPaused !== this._isPaused;
 

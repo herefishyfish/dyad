@@ -92,14 +92,38 @@ function unwrapIOSAnimatableView(viewOrEl: unknown): any | null {
   return null;
 }
 
+const cachedPathInterpolators = new WeakMap<Function, Map<string, any>>();
+const cachedOvershootInterpolators = new WeakMap<Function, Map<number, any>>();
+const cachedDecelerateInterpolators = new WeakMap<Function, any>();
+
 function createPathInterpolator(easing: DyadEasingSpec): any | null {
   try {
     const [x1, y1, x2, y2] = easing.cubicBezier;
-    if (typeof android !== 'undefined' && android?.view?.animation?.PathInterpolator) {
-      return new android.view.animation.PathInterpolator(x1, y1, x2, y2);
+    const PathCtor = typeof android !== 'undefined' ? android?.view?.animation?.PathInterpolator : undefined;
+    if (typeof PathCtor === 'function') {
+      let byCurve = cachedPathInterpolators.get(PathCtor);
+      if (!byCurve) {
+        byCurve = new Map<string, any>();
+        cachedPathInterpolators.set(PathCtor, byCurve);
+      }
+      const key = `${x1},${y1},${x2},${y2}`;
+      const existing = byCurve.get(key);
+      if (existing) {
+        return existing;
+      }
+      const interp = new PathCtor(x1, y1, x2, y2);
+      byCurve.set(key, interp);
+      return interp;
     }
-    if (typeof android !== 'undefined' && android?.view?.animation?.DecelerateInterpolator) {
-      return new android.view.animation.DecelerateInterpolator(2.0);
+    const DecelCtor = typeof android !== 'undefined' ? android?.view?.animation?.DecelerateInterpolator : undefined;
+    if (typeof DecelCtor === 'function') {
+      const existing = cachedDecelerateInterpolators.get(DecelCtor);
+      if (existing) {
+        return existing;
+      }
+      const interp = new DecelCtor(2.0);
+      cachedDecelerateInterpolators.set(DecelCtor, interp);
+      return interp;
     }
   } catch {
     // Ignore on unsupported runtimes
@@ -123,8 +147,21 @@ function createOvershootInterpolator(
   tension = DYAD_MOTION_EASING.spring.androidOvershootTension ?? 1.15
 ): any | null {
   try {
-    if (typeof android !== 'undefined' && android?.view?.animation?.OvershootInterpolator) {
-      return new android.view.animation.OvershootInterpolator(tension);
+    const OvershootCtor =
+      typeof android !== 'undefined' ? android?.view?.animation?.OvershootInterpolator : undefined;
+    if (typeof OvershootCtor === 'function') {
+      let byTension = cachedOvershootInterpolators.get(OvershootCtor);
+      if (!byTension) {
+        byTension = new Map<number, any>();
+        cachedOvershootInterpolators.set(OvershootCtor, byTension);
+      }
+      const existing = byTension.get(tension);
+      if (existing) {
+        return existing;
+      }
+      const interp = new OvershootCtor(tension);
+      byTension.set(tension, interp);
+      return interp;
     }
   } catch {
     // Ignore on unsupported runtimes

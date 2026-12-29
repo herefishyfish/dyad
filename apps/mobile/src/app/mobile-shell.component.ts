@@ -150,8 +150,8 @@ import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.compone
           >
             <div class="m-mini-progress-track" [style.backgroundColor]="state.sliderTrackBg()">
               <div
+                #miniProgressFill
                 class="m-mini-progress-fill"
-                [style.width.%]="playbackState().progress.progressPercent"
                 [style.backgroundColor]="state.accentColor()"
               ></div>
             </div>
@@ -188,7 +188,7 @@ import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.compone
                 <div class="dp-btn m-mini-play-btn" (tap)="tapControl($event); state.playback.togglePlaybackAsync()">
                   <div class="m-mini-play-circle" [style.backgroundColor]="state.accentSoft()">
                     <dp-icon
-                      [name]="playbackState().canPause ? 'las la-pause' : 'las la-play'"
+                      [name]="canPause() ? 'las la-pause' : 'las la-play'"
                       [size]="19"
                       [color]="state.accentColor()"
                     />
@@ -248,8 +248,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
   private readonly miniThumbRef = viewChild<ElementRef>('miniThumb');
   private readonly miniWrapRef = viewChild<ElementRef>('miniWrap');
   private readonly miniSwipeContentRef = viewChild<ElementRef>('miniSwipeContent');
+  private readonly miniProgressFillRef = viewChild<ElementRef>('miniProgressFill');
   private readonly tabContentRef = viewChild<ElementRef>('tabContent');
   private hadMiniPlayer = false;
+  private lastMiniProgressRatio = -1;
   private lastTab: MobileNavTab | null = null;
   private miniPanActive = false;
   private miniLastDx = 0;
@@ -266,6 +268,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
   readonly playbackState = computed(() => this.state.playback.state());
   readonly currentTrack = computed(() => this.playbackState().currentTrack);
+  readonly canPause = computed(() => this.playbackState().canPause);
 
   readonly headerTitle = computed(() => {
     switch (this.state.activeTab()) {
@@ -299,6 +302,36 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     effect(() => {
       const thumbEl = this.miniThumbRef();
       this.state.registerMiniThumbElement(thumbEl ?? null);
+    });
+
+    // Switch audio engine polling cadence between 100ms (Now Playing visible) and 250ms (minimized)
+    effect(() => {
+      this.state.syncAudioPollInterval(this.state.nowPlayingOpen());
+    });
+
+    // Update mini-player progress bar using GPU-only scaleX (zero MasonKit layout passes)
+    effect(() => {
+      const fillEl = this.miniProgressFillRef();
+      const nowPlayingOpen = this.state.nowPlayingOpen();
+      const pct = this.playbackState().progress.progressPercent;
+      if (!fillEl) {
+        this.lastMiniProgressRatio = -1;
+        return;
+      }
+      if (nowPlayingOpen) {
+        return;
+      }
+      const ratio = Math.max(0, Math.min(1, (Number.isFinite(pct) ? pct : 0) / 100));
+      if (
+        this.lastMiniProgressRatio >= 0 &&
+        ratio > 0 &&
+        ratio < 1 &&
+        Math.abs(ratio - this.lastMiniProgressRatio) < 0.002
+      ) {
+        return;
+      }
+      this.lastMiniProgressRatio = ratio;
+      this.applyMiniProgressScaleX(fillEl, ratio);
     });
 
     // Slide-fade the mini-player card in when a track first loads
@@ -415,6 +448,25 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
   tapControl(event: unknown): void {
     animateTapBounce(event);
+  }
+
+  private applyMiniProgressScaleX(fillEl: ElementRef, ratio: number): void {
+    try {
+      const nsView = fillEl.nativeElement;
+      if (!nsView) return;
+      if (isAndroid) {
+        const nativeView = nsView.android ?? nsView.nativeViewProtected ?? nsView.nativeView;
+        if (nativeView && typeof nativeView.setScaleX === 'function') {
+          nativeView.setPivotX?.(0);
+          nativeView.setScaleX(ratio);
+          return;
+        }
+      }
+      nsView.originX = 0;
+      nsView.scaleX = ratio;
+    } catch {
+      // Ignore on detached views
+    }
   }
 
   ngOnInit(): void {

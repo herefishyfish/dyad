@@ -122,6 +122,10 @@ export class MobileAppStateService {
   readonly pendingLibraryTarget = signal<MobileLibraryNavigationTarget | null>(null);
   readonly useWaveScrubber = signal<boolean>(false);
   readonly initialized = signal<boolean>(false);
+  readonly isPlaying = computed<boolean>(() => this.playback.state().canPause);
+  readonly isBackgroundPlaybackIndicatorActive = computed<boolean>(
+    () => this.playback.state().canPause && !this.nowPlayingOpen()
+  );
 
   // Responsive layout geometry (in DIPs)
   readonly screenWidthDip = signal<number>(390);
@@ -756,6 +760,13 @@ export class MobileAppStateService {
   openNowPlaying(fromRect?: ScreenRect | null): void {
     this.nowPlayingHeroRect.set(fromRect ?? this.measureMiniThumbRect());
     this.nowPlayingOpen.set(true);
+  }
+
+  syncAudioPollInterval(highPrecision: boolean): void {
+    const engine = this.audioEngine as { setPollIntervalMs?: (ms: number) => void };
+    if (typeof engine?.setPollIntervalMs === 'function') {
+      engine.setPollIntervalMs(highPrecision ? 100 : 250);
+    }
   }
 
   requestCloseNowPlaying(): void {

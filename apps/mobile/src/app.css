@@ -751,6 +751,7 @@ dp-mobile-remote-sheet {
 }
 
 .m-mini-progress-fill {
+  width: 100%;
   height: 3;
 }
 

@@ -309,7 +309,7 @@ import {
                       <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
                     </div>
                     @if (currentTrack()?.path === track.path) {
-                      <dp-playback-indicator [playing]="playbackState().canPause" [color]="state.accentColor()" />
+                      <dp-playback-indicator [playing]="playbackState().canPause && state.queueOpen()" [color]="state.accentColor()" />
                     }
                     <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                   </div>
