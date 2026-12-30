@@ -98,6 +98,11 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
   private readonly viewportHeightSignal = signal<number>(540);
   private readonly viewportWidthSignal = signal<number>(760);
   private readonly trackByFnSignal = signal<((index: number, item: T) => unknown) | null>(null);
+  private lastScrollTop = 0;
+  private lastAtTop = true;
+  private lastStartRow = -1;
+  private lastEndRow = -1;
+  private lastColumns = -1;
 
   @Input()
   set items(value: readonly T[] | null | undefined) {
@@ -216,19 +221,48 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
 
   onScroll(event?: any): void {
     const host = this.scrollHostRef?.nativeElement ?? event?.object ?? event?.target;
-    const nextScrollTop =
+    const rawScrollTop =
       typeof host?.scrollTop === 'number'
         ? host.scrollTop
         : typeof event?.scrollY === 'number'
           ? event.scrollY
-          : this.scrollTopSignal();
+          : this.lastScrollTop;
+    const safeTop = Math.max(0, Number.isFinite(rawScrollTop) ? rawScrollTop : 0);
+    if (safeTop === this.lastScrollTop) {
+      return;
+    }
+    this.lastScrollTop = safeTop;
 
-    this.measureViewport();
+    const nextRange = computeVirtualGridRange({
+      itemCount: this.itemsSignal().length,
+      itemWidth: this.itemWidthSignal(),
+      itemHeight: this.itemHeightSignal(),
+      gap: this.gapSignal(),
+      scrollTop: safeTop,
+      viewportHeight: this.viewportHeightSignal(),
+      viewportWidth: this.viewportWidthSignal(),
+      overscanRows: this.overscanRowsSignal(),
+    });
+    const rangeChanged =
+      nextRange.startRow !== this.lastStartRow ||
+      nextRange.endRow !== this.lastEndRow ||
+      nextRange.columns !== this.lastColumns;
+    if (rangeChanged) {
+      this.lastStartRow = nextRange.startRow;
+      this.lastEndRow = nextRange.endRow;
+      this.lastColumns = nextRange.columns;
+      this.scrollTopSignal.set(safeTop);
+      if (this.visibleRangeChange.observed) {
+        this.visibleRangeChange.emit(nextRange);
+      }
+    }
 
-    if (nextScrollTop !== this.scrollTopSignal()) {
-      this.scrollTopSignal.set(Math.max(0, nextScrollTop));
-      this.scrolled.emit(this.scrollTopSignal());
-      this.visibleRangeChange.emit(this.range());
+    const atTop = safeTop <= 2;
+    if (atTop !== this.lastAtTop) {
+      this.lastAtTop = atTop;
+      if (this.scrolled.observed) {
+        this.scrolled.emit(safeTop);
+      }
     }
   }
 
@@ -242,7 +276,7 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
       this.gapSignal(),
       this.viewportHeightSignal(),
       align,
-      this.scrollTopSignal(),
+      this.lastScrollTop,
     );
     this.scrollToOffset(offset);
   }
@@ -253,7 +287,13 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
 
   scrollToOffset(offset: number): void {
     const safeOffset = Math.max(0, offset);
+    this.lastScrollTop = safeOffset;
+    this.lastAtTop = safeOffset <= 2;
     this.scrollTopSignal.set(safeOffset);
+    const currentRange = this.range();
+    this.lastStartRow = currentRange.startRow;
+    this.lastEndRow = currentRange.endRow;
+    this.lastColumns = currentRange.columns;
     const host = this.scrollHostRef?.nativeElement;
     if (host) {
       if (typeof host.scrollTo === 'function') {
@@ -263,7 +303,7 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
       }
     }
     this.scrolled.emit(safeOffset);
-    this.visibleRangeChange.emit(this.range());
+    this.visibleRangeChange.emit(currentRange);
   }
 
   private measureViewport(): void {

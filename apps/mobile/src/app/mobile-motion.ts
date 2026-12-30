@@ -195,6 +195,7 @@ function centerPivot(nativeView: any): void {
 
 const activeAlphaAnimators = new WeakMap<object, any>();
 const motionGenerations = new WeakMap<object, number>();
+const activeDragViews = new WeakSet<object>();
 
 function cancelAndroidAlphaAnimator(nativeView: any): void {
   if (!nativeView || typeof nativeView !== 'object') return;
@@ -212,6 +213,7 @@ function cancelAndroidAlphaAnimator(nativeView: any): void {
 function nextMotionGeneration(nativeView: any): number {
   cancelAndroidAlphaAnimator(nativeView);
   if (!nativeView || typeof nativeView !== 'object') return 0;
+  activeDragViews.delete(nativeView);
   const next = (motionGenerations.get(nativeView) ?? 0) + 1;
   motionGenerations.set(nativeView, next);
   return next;
@@ -626,12 +628,12 @@ export function animateSharedHeroOut(
     }
 
     if (overlayView) {
+      nextMotionGeneration(overlayView);
       overlayView.animate?.()?.cancel?.();
-      const overlayAnim = overlayView
-        .animate()
-        .alpha(0)
-        .translationY(overlaySlidePx)
-        .setDuration(durationMs);
+      const isMasonOverlay = isMasonAndroidView(overlayView);
+      const overlayAnim = isMasonOverlay
+        ? overlayView.animate().translationY(overlaySlidePx).setDuration(durationMs)
+        : overlayView.animate().alpha(0).translationY(overlaySlidePx).setDuration(durationMs);
       if (interp) {
         overlayAnim.setInterpolator(interp);
       }
@@ -678,8 +680,15 @@ export function animateSlideFadeIn(
   try {
     const gen = nextMotionGeneration(nativeView);
     const offsetPx = fromOffsetDp * getDensity();
+    const isMason = isMasonAndroidView(nativeView);
     nativeView.animate?.()?.cancel?.();
-    nativeView.setAlpha?.(0);
+    if (isMason) {
+      // MasonKit's setAlpha(0<a<1) allocates a full-screen Canvas.saveLayer + calls parent.invalidate()
+      // on every frame. Keep alpha=1 and animate pure RenderNode GPU translationY for true 90Hz butter.
+      nativeView.setAlpha?.(1);
+    } else {
+      nativeView.setAlpha?.(0);
+    }
     nativeView.setTranslationY?.(offsetPx);
 
     const anim = nativeView.animate().translationY(0).setDuration(durationMs);
@@ -687,7 +696,9 @@ export function animateSlideFadeIn(
     if (interp) {
       anim.setInterpolator(interp);
     }
-    applyAndroidAlphaAnimation(nativeView, anim, 0, 1, durationMs, interp);
+    if (!isMason) {
+      anim.alpha(1);
+    }
     attachMotionSettleGuard(nativeView, anim, gen, durationMs, () => {
       nativeView.setAlpha?.(1);
       nativeView.setTranslationY?.(0);
@@ -860,10 +871,15 @@ export function animateCrossfadeScaleIn(
   }
   try {
     const gen = nextMotionGeneration(nativeView);
+    const isMason = isMasonAndroidView(nativeView);
     centerPivot(nativeView);
     const startScale = Math.max(0.85, targetScale * 0.94);
     nativeView.animate?.()?.cancel?.();
-    nativeView.setAlpha?.(0);
+    if (isMason) {
+      nativeView.setAlpha?.(1);
+    } else {
+      nativeView.setAlpha?.(0);
+    }
     nativeView.setScaleX?.(startScale);
     nativeView.setScaleY?.(startScale);
 
@@ -876,7 +892,9 @@ export function animateCrossfadeScaleIn(
     if (interp) {
       anim.setInterpolator(interp);
     }
-    applyAndroidAlphaAnimation(nativeView, anim, 0, 1, durationMs, interp);
+    if (!isMason) {
+      anim.alpha(1);
+    }
     attachMotionSettleGuard(nativeView, anim, gen, durationMs, () => {
       nativeView.setAlpha?.(1);
       nativeView.setScaleX?.(targetScale);
@@ -1063,15 +1081,26 @@ export function setNativeDragTransform(
   }
   try {
     const density = getDensity();
-    nextMotionGeneration(nativeView);
-    nativeView.animate?.()?.cancel?.();
-    centerPivot(nativeView);
+    // Only cancel running animators and compute center pivot ONCE at drag start —
+    // avoids 4+ JNI calls and animator churn on every 90Hz ACTION_MOVE frame.
+    if (!activeDragViews.has(nativeView)) {
+      nextMotionGeneration(nativeView);
+      activeDragViews.add(nativeView);
+      nativeView.animate?.()?.cancel?.();
+      centerPivot(nativeView);
+    }
     nativeView.setTranslationX?.(dxDip * density);
     nativeView.setTranslationY?.(dyDip * density);
-    nativeView.setRotation?.(rotationDeg);
+    if (rotationDeg !== 0) {
+      nativeView.setRotation?.(rotationDeg);
+    }
     nativeView.setScaleX?.(scale);
     nativeView.setScaleY?.(scale);
-    nativeView.setAlpha?.(Math.max(0.1, Math.min(1, alpha)));
+    const clampedAlpha = Math.max(0.1, Math.min(1, alpha));
+    // Skip redundant setAlpha(1) on MasonKit views during drag to avoid Opacity/invalidate work
+    if (!isMasonAndroidView(nativeView) || clampedAlpha < 0.999) {
+      nativeView.setAlpha?.(clampedAlpha);
+    }
   } catch {
     // Ignore
   }

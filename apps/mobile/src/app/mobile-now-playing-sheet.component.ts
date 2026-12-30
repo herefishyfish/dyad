@@ -54,10 +54,11 @@ import {
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (state.nowPlayingOpen()) {
+    @if (hasOpenedOnce()) {
       <div
         class="m-np-overlay"
         #npOverlay
+        [style.display]="state.nowPlayingOpen() ? 'flex' : 'none'"
         [style.backgroundColor]="state.surface0()"
       >
         <!-- Layered Ambient Backdrop & Subtle Scrim (zero blur/GPU stall) -->
@@ -174,9 +175,9 @@ import {
           <div class="m-np-scrubber">
             @if (state.useWaveScrubber()) {
               <dp-wave-progress
-                [progressSeconds]="playbackState().progress.progressSeconds"
-                [totalSeconds]="playbackState().progress.totalSeconds"
-                [isPlaying]="playbackState().canPause"
+                [progressSeconds]="progressSeconds()"
+                [totalSeconds]="totalSeconds()"
+                [isPlaying]="canPause()"
                 [showWave]="true"
                 [thick]="true"
                 [accentColor]="state.accentColor()"
@@ -198,7 +199,7 @@ import {
             }
             <div class="m-np-times">
               <span class="m-time-text" [style.color]="state.secondaryText()">{{ state.formatDuration(displayedProgressSeconds()) }}</span>
-              <span class="m-time-text m-time-text-right" [style.color]="state.secondaryText()">{{ state.formatDuration(playbackState().progress.totalSeconds) }}</span>
+              <span class="m-time-text m-time-text-right" [style.color]="state.secondaryText()">{{ state.formatDuration(totalSeconds()) }}</span>
             </div>
           </div>
 
@@ -206,13 +207,13 @@ import {
           <div class="m-np-controls">
             <div
               class="dp-btn m-icon-touch"
-              [style.backgroundColor]="playbackState().isShuffled ? state.accentSoft() : 'transparent'"
+              [style.backgroundColor]="isShuffled() ? state.accentSoft() : 'transparent'"
               (tap)="tapShuffle($event)"
             >
               <dp-icon
                 name="las la-random"
                 [size]="21"
-                [color]="playbackState().isShuffled ? state.accentColor() : state.secondaryText()"
+                [color]="isShuffled() ? state.accentColor() : state.secondaryText()"
               />
             </div>
             <div class="dp-btn m-np-transport-btn" (tap)="skipTrackAnimated('previous', $event)">
@@ -224,7 +225,7 @@ import {
               (tap)="togglePlayWithBounce($event)"
             >
               <dp-icon
-                [name]="playbackState().canPause ? 'las la-pause' : 'las la-play'"
+                [name]="canPause() ? 'las la-pause' : 'las la-play'"
                 [size]="30"
                 [color]="state.primaryButtonText()"
               />
@@ -234,13 +235,13 @@ import {
             </div>
             <div
               class="dp-btn m-icon-touch"
-              [style.backgroundColor]="playbackState().loopMode !== LoopMode.None ? state.accentSoft() : 'transparent'"
+              [style.backgroundColor]="loopMode() !== LoopMode.None ? state.accentSoft() : 'transparent'"
               (tap)="tapLoop($event)"
             >
               <dp-icon
                 [name]="loopIcon()"
                 [size]="21"
-                [color]="playbackState().loopMode !== LoopMode.None ? state.accentColor() : state.secondaryText()"
+                [color]="loopMode() !== LoopMode.None ? state.accentColor() : state.secondaryText()"
               />
             </div>
           </div>
@@ -263,7 +264,7 @@ import {
               (tap)="tapQueue($event)"
             >
               <dp-icon name="las la-list-ul" [size]="18" [color]="state.queueOpen() ? state.accentColor() : state.secondaryText()" />
-              <span class="m-np-action-label" [style.color]="state.queueOpen() ? state.accentColor() : state.secondaryText()">Queue ({{ playbackState().queue.length }})</span>
+              <span class="m-np-action-label" [style.color]="state.queueOpen() ? state.accentColor() : state.secondaryText()">Queue ({{ queueLength() }})</span>
             </div>
             <div
               class="dp-btn m-np-action-btn"
@@ -277,49 +278,51 @@ import {
           </div>
         </div>
 
-        <!-- Queue Bottom Sheet -->
+        <!-- Queue Bottom Sheet (lazy-mounted only while open so opening Now Playing never builds 47+ hidden rows) -->
         <dp-drawer
           position="bottom"
           [size]="420"
-          [title]="'Playback Queue (' + playbackState().queue.length + ')'"
+          [title]="'Playback Queue (' + queueLength() + ')'"
           [open]="state.queueOpen()"
           (openChange)="state.queueOpen.set($event)"
         >
-          <div class="m-list-fill">
-            <dp-virtual-list [items]="playbackState().queue" [itemHeight]="62" [trackBy]="trackByPath">
-              <ng-template let-track>
-                <div
-                  class="m-track-row"
-                  [style.backgroundColor]="currentTrack()?.path === track.path ? state.selectedBg() : 'transparent'"
-                >
-                  <div class="dp-btn m-track-row-main" (tap)="playQueued(track, $event)">
-                    <div
-                      class="m-track-thumb"
-                      [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)"
-                      [style.borderColor]="state.borderColor()"
-                    >
-                      @if (track.artworkId) {
-                        <img class="m-mini-img" [src]="track.artworkId" />
-                      } @else {
-                        <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+          @if (state.queueOpen()) {
+            <div class="m-list-fill">
+              <dp-virtual-list [items]="queue()" [itemHeight]="62" [trackBy]="trackByPath">
+                <ng-template let-track>
+                  <div
+                    class="m-track-row"
+                    [style.backgroundColor]="currentTrack()?.path === track.path ? state.selectedBg() : 'transparent'"
+                  >
+                    <div class="dp-btn m-track-row-main" (tap)="playQueued(track, $event)">
+                      <div
+                        class="m-track-thumb"
+                        [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)"
+                        [style.borderColor]="state.borderColor()"
+                      >
+                        @if (track.artworkId) {
+                          <img class="m-mini-img" [src]="track.artworkId" />
+                        } @else {
+                          <dp-icon name="las la-music" [size]="16" color="#ffffff" />
+                        }
+                      </div>
+                      <div class="m-track-info">
+                        <span class="m-row-title" [style.color]="currentTrack()?.path === track.path ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
+                        <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
+                      </div>
+                      @if (currentTrack()?.path === track.path) {
+                        <dp-playback-indicator [playing]="canPause() && state.queueOpen()" [color]="state.accentColor()" />
                       }
+                      <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                     </div>
-                    <div class="m-track-info">
-                      <span class="m-row-title" [style.color]="currentTrack()?.path === track.path ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                      <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
+                    <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
+                      <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
                     </div>
-                    @if (currentTrack()?.path === track.path) {
-                      <dp-playback-indicator [playing]="playbackState().canPause && state.queueOpen()" [color]="state.accentColor()" />
-                    }
-                    <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                   </div>
-                  <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
-                    <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
-                  </div>
-                </div>
-              </ng-template>
-            </dp-virtual-list>
-          </div>
+                </ng-template>
+              </dp-virtual-list>
+            </div>
+          }
         </dp-drawer>
       </div>
     }
@@ -329,6 +332,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
   readonly state = inject(MobileAppStateService);
   readonly LoopMode = LoopMode;
 
+  readonly hasOpenedOnce = signal<boolean>(false);
   readonly showLyrics = signal<boolean>(false);
   readonly isUserScrubbing = signal<boolean>(false);
   readonly scrubPreviewSeconds = signal<number | null>(null);
@@ -359,19 +363,26 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
 
   readonly playbackState = computed(() => this.state.playback.state());
   readonly currentTrack = computed(() => this.playbackState().currentTrack);
+  readonly canPause = computed(() => this.playbackState().canPause);
+  readonly isShuffled = computed(() => this.playbackState().isShuffled);
+  readonly loopMode = computed(() => this.playbackState().loopMode);
+  readonly queue = computed(() => this.playbackState().queue);
+  readonly queueLength = computed(() => this.queue().length);
+  readonly progressSeconds = computed(() => this.playbackState().progress.progressSeconds || 0);
+  readonly totalSeconds = computed(() => this.playbackState().progress.totalSeconds || 0);
   readonly qualityLabel = computed(() => this.state.formatAudioQuality(this.currentTrack()));
-  readonly sliderMaxSeconds = computed(() => Math.max(1, this.playbackState().progress.totalSeconds || 0));
+  readonly sliderMaxSeconds = computed(() => Math.max(1, this.totalSeconds()));
   readonly sliderValueSeconds = computed(() =>
-    Math.min(this.sliderMaxSeconds(), Math.max(0, this.playbackState().progress.progressSeconds || 0))
+    Math.min(this.sliderMaxSeconds(), Math.max(0, this.progressSeconds()))
   );
   readonly displayedProgressSeconds = computed(
-    () => this.scrubPreviewSeconds() ?? this.playbackState().progress.progressSeconds
+    () => this.scrubPreviewSeconds() ?? this.progressSeconds()
   );
 
   readonly syncedLines = computed(() => this.state.currentLyrics()?.syncedLines ?? []);
   readonly plainLyrics = computed(() => this.state.currentLyrics()?.plainText ?? '');
   readonly activeLyricIndex = computed(() =>
-    LyricsParser.getActiveLineIndex(this.syncedLines(), this.playbackState().progress.progressSeconds)
+    this.showLyrics() ? LyricsParser.getActiveLineIndex(this.syncedLines(), this.progressSeconds()) : -1
   );
 
   readonly coverFallbackColor = computed(() => {
@@ -390,11 +401,18 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
   );
 
   readonly loopIcon = computed(() =>
-    this.playbackState().loopMode === LoopMode.One ? 'las la-redo-alt' : 'las la-sync'
+    this.loopMode() === LoopMode.One ? 'las la-redo-alt' : 'las la-sync'
   );
 
   constructor() {
-    // Open animation: slide-fade overlay + FLIP shared-element hero from mini-player thumbnail
+    // Lazy-mount Now Playing overlay on first open and keep mounted across reopens for 90Hz instant reopen
+    effect(() => {
+      if (this.state.nowPlayingOpen() && !this.hasOpenedOnce()) {
+        this.hasOpenedOnce.set(true);
+      }
+    });
+
+    // Open animation: GPU slide overlay + FLIP shared-element hero from mini-player thumbnail
     effect(() => {
       const open = this.state.nowPlayingOpen();
       const overlayEl = this.npOverlayRef();
@@ -404,7 +422,14 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
         this.wasOpen = true;
         this.isClosing = false;
         this.lastShowLyrics = this.showLyrics();
-        this.lastCanPause = this.playbackState().canPause;
+        const playing = this.canPause();
+        this.lastCanPause = playing;
+
+        // Reset any exit transforms left from previous close before animating in
+        this.resetViewTransform(overlayEl);
+        if (artEl) {
+          this.resetViewTransform(artEl);
+        }
 
         animateSlideFadeIn(overlayEl, 22, DYAD_MOTION_DURATION.screen);
         if (artEl) {
@@ -412,7 +437,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
           this.heroAnimatingUntil = Date.now() + DYAD_MOTION_DURATION.sheet + 20;
           animateSharedHeroIn(artEl, fromRect, DYAD_MOTION_DURATION.sheet);
 
-          if (!this.playbackState().canPause) {
+          if (!playing) {
             this.clearPauseSettleTimer();
             this.pauseSettleTimer = setTimeout(() => {
               const latestArt = this.npArtRef();
@@ -420,7 +445,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
                 this.state.nowPlayingOpen() &&
                 !this.isClosing &&
                 !this.showLyrics() &&
-                !this.playbackState().canPause &&
+                !this.canPause() &&
                 latestArt
               ) {
                 animateScaleSpring(latestArt, 0.94, DYAD_MOTION_DURATION.normal);
@@ -435,10 +460,14 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
         this.lastShowLyrics = null;
         this.isUserScrubbing.set(false);
         this.scrubPreviewSeconds.set(null);
-        this.sliderTouchListenerAttached = false;
-        this.sliderTouchListenerRef = null;
         this.panAxis = 'none';
         this.clearPauseSettleTimer();
+        if (overlayEl) {
+          this.resetViewTransform(overlayEl);
+        }
+        if (artEl) {
+          this.resetViewTransform(artEl);
+        }
       }
     });
 
@@ -470,7 +499,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     // Breathing scale on album artwork when playback pauses (0.94) or resumes (1.0)
     effect(() => {
       const open = this.state.nowPlayingOpen();
-      const canPause = this.playbackState().canPause;
+      const canPause = this.canPause();
       const artEl = this.npArtRef();
       const lyricsVisible = this.showLyrics();
 
@@ -500,7 +529,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
         if (lyricsVisible && lyricsEl) {
           animateCrossfadeScaleIn(lyricsEl, DYAD_MOTION_DURATION.normal, 1.0);
         } else if (!lyricsVisible && artEl) {
-          animateCrossfadeScaleIn(artEl, DYAD_MOTION_DURATION.normal, this.playbackState().canPause ? 1.0 : 0.94);
+          animateCrossfadeScaleIn(artEl, DYAD_MOTION_DURATION.normal, this.canPause() ? 1.0 : 0.94);
         }
       }
       this.lastShowLyrics = lyricsVisible;
@@ -571,7 +600,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     if (event) {
       animateTapBounce(event);
     }
-    const targetScale = this.playbackState().canPause ? 1.0 : 0.94;
+    const targetScale = this.canPause() ? 1.0 : 0.94;
     const artEl = this.showLyrics() ? null : this.npArtRef();
     animateTrackSwipeTransition(
       artEl,
@@ -631,26 +660,25 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
 
       if (this.panAxis === 'vertical') {
         const visuals = computeDismissDragVisuals(dy);
+        // Keep alpha = 1 on full-screen MasonKit overlay to avoid per-frame 8MB Canvas.saveLayer
         setNativeDragTransform(
           this.npOverlayRef(),
           0,
           visuals.translateY,
           0,
-          visuals.alpha,
+          1,
           visuals.scale
         );
       } else if (this.panAxis === 'horizontal') {
         const artEl = this.npArtRef();
-        const baseScale = this.playbackState().canPause ? 1.0 : 0.94;
+        const baseScale = this.canPause() ? 1.0 : 0.94;
         if (artEl) {
           const rot = Math.max(-8, Math.min(8, dx * 0.032));
-          const alpha = 1 - Math.min(0.32, Math.abs(dx) / 260);
-          setNativeDragTransform(artEl, dx, 0, rot, alpha, baseScale);
+          setNativeDragTransform(artEl, dx, 0, rot, 1, baseScale);
         }
         const metaEl = this.npMetaBlockRef();
         if (metaEl) {
-          const metaAlpha = 1 - Math.min(0.45, Math.abs(dx) / 220);
-          setNativeDragTransform(metaEl, dx * 0.22, 0, 0, metaAlpha, 1.0);
+          setNativeDragTransform(metaEl, dx * 0.22, 0, 0, 1, 1.0);
         }
       }
       return;
@@ -675,7 +703,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
           animateSnapBack(this.npOverlayRef(), DYAD_MOTION_DURATION.normal, 1.0);
         }
       } else if (axis === 'horizontal') {
-        const targetScale = this.playbackState().canPause ? 1.0 : 0.94;
+        const targetScale = this.canPause() ? 1.0 : 0.94;
         const dir = resolveTrackSwipeDirection(
           finalDx,
           finalVelX,
@@ -770,6 +798,34 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     event?.stopPropagation?.();
     animateTapBounce(event);
     this.state.openTrackMenu(track);
+  }
+
+  private resetViewTransform(el: ElementRef): void {
+    try {
+      const nsView = el?.nativeElement;
+      if (!nsView) return;
+      if (isAndroid) {
+        const nativeView = nsView.android ?? nsView.nativeViewProtected ?? nsView.nativeView;
+        if (nativeView) {
+          nativeView.animate?.()?.cancel?.();
+          nativeView.setTranslationX?.(0);
+          nativeView.setTranslationY?.(0);
+          nativeView.setRotation?.(0);
+          nativeView.setScaleX?.(1);
+          nativeView.setScaleY?.(1);
+          nativeView.setAlpha?.(1);
+          return;
+        }
+      }
+      nsView.translateX = 0;
+      nsView.translateY = 0;
+      nsView.rotate = 0;
+      nsView.scaleX = 1;
+      nsView.scaleY = 1;
+      nsView.opacity = 1;
+    } catch {
+      // Ignore on detached views
+    }
   }
 
   private clearPauseSettleTimer(): void {

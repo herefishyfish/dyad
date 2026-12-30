@@ -83,6 +83,10 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
   private readonly scrollTopSignal = signal<number>(0);
   private readonly viewportHeightSignal = signal<number>(480);
   private readonly trackByFnSignal = signal<((index: number, item: T) => unknown) | null>(null);
+  private lastScrollTop = 0;
+  private lastAtTop = true;
+  private lastRangeStart = -1;
+  private lastRangeEnd = -1;
 
   @Input()
   set items(value: readonly T[] | null | undefined) {
@@ -165,22 +169,42 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
 
   onScroll(event?: any): void {
     const host = this.scrollHostRef?.nativeElement ?? event?.object ?? event?.target;
-    const nextScrollTop =
+    const rawScrollTop =
       typeof host?.scrollTop === 'number'
         ? host.scrollTop
         : typeof event?.scrollY === 'number'
           ? event.scrollY
-          : this.scrollTopSignal();
+          : this.lastScrollTop;
+    const safeTop = Math.max(0, Number.isFinite(rawScrollTop) ? rawScrollTop : 0);
+    if (safeTop === this.lastScrollTop) {
+      return;
+    }
+    this.lastScrollTop = safeTop;
 
-    const measuredHeight = host?.clientHeight || measureElementRect(host).height;
-    if (measuredHeight > 0 && measuredHeight !== this.viewportHeightSignal()) {
-      this.viewportHeightSignal.set(measuredHeight);
+    const nextRange = computeVirtualListRange({
+      itemCount: this.itemsSignal().length,
+      itemHeight: this.itemHeightSignal(),
+      scrollTop: safeTop,
+      viewportHeight: this.viewportHeightSignal(),
+      overscan: this.overscanSignal(),
+    });
+    const rangeChanged =
+      nextRange.startIndex !== this.lastRangeStart || nextRange.endIndex !== this.lastRangeEnd;
+    if (rangeChanged) {
+      this.lastRangeStart = nextRange.startIndex;
+      this.lastRangeEnd = nextRange.endIndex;
+      this.scrollTopSignal.set(safeTop);
+      if (this.visibleRangeChange.observed) {
+        this.visibleRangeChange.emit(nextRange);
+      }
     }
 
-    if (nextScrollTop !== this.scrollTopSignal()) {
-      this.scrollTopSignal.set(Math.max(0, nextScrollTop));
-      this.scrolled.emit(this.scrollTopSignal());
-      this.visibleRangeChange.emit(this.range());
+    const atTop = safeTop <= 2;
+    if (atTop !== this.lastAtTop) {
+      this.lastAtTop = atTop;
+      if (this.scrolled.observed) {
+        this.scrolled.emit(safeTop);
+      }
     }
   }
 
@@ -191,7 +215,7 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
       this.itemHeightSignal(),
       this.viewportHeightSignal(),
       align,
-      this.scrollTopSignal(),
+      this.lastScrollTop,
     );
     this.scrollToOffset(offset);
   }
@@ -202,7 +226,12 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
 
   scrollToOffset(offset: number): void {
     const safeOffset = Math.max(0, offset);
+    this.lastScrollTop = safeOffset;
+    this.lastAtTop = safeOffset <= 2;
     this.scrollTopSignal.set(safeOffset);
+    const currentRange = this.range();
+    this.lastRangeStart = currentRange.startIndex;
+    this.lastRangeEnd = currentRange.endIndex;
     const host = this.scrollHostRef?.nativeElement;
     if (host) {
       if (typeof host.scrollTo === 'function') {
@@ -212,7 +241,7 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
       }
     }
     this.scrolled.emit(safeOffset);
-    this.visibleRangeChange.emit(this.range());
+    this.visibleRangeChange.emit(currentRange);
   }
 
   private measureViewport(): void {
@@ -223,7 +252,12 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
     const height = host.clientHeight || measureElementRect(host).height;
     if (height > 0 && height !== this.viewportHeightSignal()) {
       this.viewportHeightSignal.set(height);
-      this.visibleRangeChange.emit(this.range());
+      const currentRange = this.range();
+      this.lastRangeStart = currentRange.startIndex;
+      this.lastRangeEnd = currentRange.endIndex;
+      if (this.visibleRangeChange.observed) {
+        this.visibleRangeChange.emit(currentRange);
+      }
     }
   }
 }

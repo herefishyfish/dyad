@@ -116,7 +116,7 @@ import { animateRowTap, animateTapBounce } from './mobile-motion';
                       @if (track.artworkId) {
                         <img class="m-mini-img" [src]="track.artworkId" />
                       } @else if (isCurrentTrack(track)) {
-                        <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive()" color="#ffffff" />
+                        <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive() && state.activeTab() === 'search'" color="#ffffff" />
                       } @else {
                         <dp-icon name="las la-music" [size]="16" color="#ffffff" />
                       }
@@ -126,7 +126,7 @@ import { animateRowTap, animateTapBounce } from './mobile-motion';
                       <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }} · {{ track.albumTitle }}</span>
                     </div>
                     @if (isCurrentTrack(track)) {
-                      <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive()" [color]="state.accentColor()" />
+                      <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive() && state.activeTab() === 'search'" [color]="state.accentColor()" />
                     }
                     <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
                   </div>

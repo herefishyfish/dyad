@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { Application, isAndroid } from '@nativescript/core';
@@ -122,21 +123,27 @@ import { MobileTrackMenuSheetComponent } from './mobile-track-menu-sheet.compone
         />
       }
 
-      <!-- Main Active Tab Content -->
+      <!-- Main Active Tab Content (lazy-mounted once per visited tab, toggled via display:none for <5ms switches) -->
       <main class="m-content" #tabContent>
-        @switch (state.activeTab()) {
-          @case ('library') {
+        @if (visitedLibrary()) {
+          <div class="m-list-fill" [style.display]="state.activeTab() === 'library' ? 'flex' : 'none'">
             <dp-mobile-library />
-          }
-          @case ('search') {
+          </div>
+        }
+        @if (visitedSearch()) {
+          <div class="m-list-fill" [style.display]="state.activeTab() === 'search' ? 'flex' : 'none'">
             <dp-mobile-search />
-          }
-          @case ('playlists') {
+          </div>
+        }
+        @if (visitedPlaylists()) {
+          <div class="m-list-fill" [style.display]="state.activeTab() === 'playlists' ? 'flex' : 'none'">
             <dp-mobile-playlists />
-          }
-          @case ('settings') {
+          </div>
+        }
+        @if (visitedSettings()) {
+          <div class="m-list-fill" [style.display]="state.activeTab() === 'settings' ? 'flex' : 'none'">
             <dp-mobile-settings />
-          }
+          </div>
         }
       </main>
 
@@ -259,6 +266,11 @@ export class MobileShellComponent implements OnInit, OnDestroy {
   private miniVelocityX = 0;
   private suppressMiniTapUntil = 0;
 
+  readonly visitedLibrary = signal<boolean>(true);
+  readonly visitedSearch = signal<boolean>(false);
+  readonly visitedPlaylists = signal<boolean>(false);
+  readonly visitedSettings = signal<boolean>(false);
+
   readonly navTabs: ReadonlyArray<{ id: MobileNavTab; label: string; icon: string }> = [
     { id: 'library', label: 'Library', icon: 'las la-music' },
     { id: 'search', label: 'Search', icon: 'las la-search' },
@@ -345,9 +357,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
       }
     });
 
-    // Snappy GPU crossfade when switching bottom navigation tabs
+    // Lazy-mount visited bottom tabs once & animate snappy GPU slide when switching
     effect(() => {
       const tab = this.state.activeTab();
+      if (tab === 'library' && !this.visitedLibrary()) this.visitedLibrary.set(true);
+      else if (tab === 'search' && !this.visitedSearch()) this.visitedSearch.set(true);
+      else if (tab === 'playlists' && !this.visitedPlaylists()) this.visitedPlaylists.set(true);
+      else if (tab === 'settings' && !this.visitedSettings()) this.visitedSettings.set(true);
+
       const contentEl = this.tabContentRef();
       if (this.lastTab !== null && this.lastTab !== tab && contentEl) {
         animateSlideFadeIn(contentEl, DYAD_MOTION_GESTURE.panelTranslateY, DYAD_MOTION_DURATION.fast);
