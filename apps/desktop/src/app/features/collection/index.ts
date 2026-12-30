@@ -5,6 +5,7 @@ export {
   CollectionPointerEventLike,
   CollectionSelectionModel,
   CollectionTotals,
+  activeComputed,
   computeCollectionTotals,
   getSemanticHeader,
 } from './collection-selection.helper';

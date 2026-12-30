@@ -7,7 +7,6 @@ import {
   signal,
 } from '@angular/core';
 import { FormatHelper, SettingsService, TranslatorService } from '@dyad/core';
-import { COLLECTION_STYLES } from '../collection.styles';
 
 /**
  * Displays collection totals (`N tracks · size · duration`), honoring `useCompactTotalDuration`.
@@ -17,7 +16,6 @@ import { COLLECTION_STYLES } from '../collection.styles';
   standalone: true,
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COLLECTION_STYLES],
   template: `
     <div class="dp-totals-bar">
       <span class="dp-totals-item dp-timer">{{ trackCountLabel() }}</span>

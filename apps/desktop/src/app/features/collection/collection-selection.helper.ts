@@ -1,5 +1,25 @@
-import { signal } from '@angular/core';
+import { Signal, computed, signal } from '@angular/core';
 import { MasonPointerEventLike, isSecondaryMouseButton } from '@dyad/ui';
+
+/**
+ * Wraps a computed signal so that while `active()` is `false` (hidden collection tab),
+ * it returns its last cached value without re-evaluating `compute` or tracking upstream
+ * dependencies. Immediately recomputes on activation (`active()` -> `true`).
+ */
+export function activeComputed<T>(
+  active: Signal<boolean>,
+  compute: () => T,
+  initialValue: T,
+): Signal<T> {
+  let cached = initialValue;
+  return computed<T>(() => {
+    if (!active()) {
+      return cached;
+    }
+    cached = compute();
+    return cached;
+  });
+}
 
 export interface CollectionPointerEventLike extends MasonPointerEventLike {
   ctrlKey?: boolean;

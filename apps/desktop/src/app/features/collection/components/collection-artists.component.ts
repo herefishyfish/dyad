@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   EventEmitter,
+  Input,
   NO_ERRORS_SCHEMA,
   Output,
   ViewChild,
@@ -43,10 +44,10 @@ import {
   CollectionPointerEventLike,
   CollectionSelectionModel,
   CollectionTotals,
+  activeComputed,
   computeCollectionTotals,
   getSemanticHeader,
 } from '../collection-selection.helper';
-import { COLLECTION_STYLES } from '../collection.styles';
 
 const ALBUM_ORDERS: ReadonlyArray<{ value: AlbumOrder; labelKey: string }> = [
   { value: 'byAlbumTitleAscending', labelKey: 'by-album-title-ascending' },
@@ -82,7 +83,6 @@ const TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string }> = [
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COLLECTION_STYLES],
   template: `
     <dp-split-pane
       [panes]="3"
@@ -331,6 +331,16 @@ export class CollectionArtistsComponent {
   @ViewChild('artistList') artistListRef?: DpVirtualListComponent<Artist>;
   @ViewChild('trackList') trackListRef?: DpVirtualListComponent<TrackModel>;
 
+  private readonly activeSignal = signal<boolean>(true);
+
+  @Input()
+  set active(value: boolean) {
+    this.activeSignal.set(Boolean(value));
+  }
+  get active(): boolean {
+    return this.activeSignal();
+  }
+
   @Output() readonly totalsChange = new EventEmitter<CollectionTotals>();
 
   readonly artistSelection = new CollectionSelectionModel<string>();
@@ -369,41 +379,60 @@ export class CollectionArtistsComponent {
   readonly artistRowHeight = computed(() => (this.showArtistImages() ? 42 : 30));
   readonly trackRowHeight = computed(() => (this.useCompactTrackListView() ? 28 : 42));
 
-  readonly artists = computed<Artist[]>(() =>
-    this.data.getArtists(this.artistType(), this.artistOrder(), this.searchService.searchText()),
+  readonly artists = activeComputed<Artist[]>(
+    this.activeSignal,
+    () =>
+      this.data.getArtists(
+        this.artistType(),
+        this.artistOrder(),
+        this.searchService.debouncedSearchText(),
+      ),
+    [],
   );
 
-  readonly availableArtistHeaders = computed<string[]>(() => {
-    const prefixes = this.sortPrefixes();
-    const set = new Set<string>();
-    for (const a of this.artists()) {
-      const stripped = SortHelper.stripSortPrefix(a.displayName, prefixes);
-      set.add(getSemanticHeader(stripped));
-    }
-    return Array.from(set);
-  });
+  readonly availableArtistHeaders = activeComputed<string[]>(
+    this.activeSignal,
+    () => {
+      const prefixes = this.sortPrefixes();
+      const set = new Set<string>();
+      for (const a of this.artists()) {
+        const stripped = SortHelper.stripSortPrefix(a.displayName, prefixes);
+        set.add(getSemanticHeader(stripped));
+      }
+      return Array.from(set);
+    },
+    [],
+  );
 
-  readonly albums = computed<Album[]>(() => {
-    const selectedArtists = this.artistSelection.getSelectedKeys();
-    return this.data.getAlbums({
-      selectedArtists,
-      artistType: this.artistType(),
-      order: this.albumOrder(),
-      searchText: this.searchService.searchText(),
-    });
-  });
+  readonly albums = activeComputed<Album[]>(
+    this.activeSignal,
+    () => {
+      const selectedArtists = this.artistSelection.getSelectedKeys();
+      return this.data.getAlbums({
+        selectedArtists,
+        artistType: this.artistType(),
+        order: this.albumOrder(),
+        searchText: this.searchService.debouncedSearchText(),
+      });
+    },
+    [],
+  );
 
-  readonly tracks = computed<TrackModel[]>(() => {
-    const selectedArtists = this.artistSelection.getSelectedKeys();
-    const selectedAlbums = this.albumSelection.getSelectedKeys();
-    return this.data.getTracks({
-      selectedArtists,
-      artistType: this.artistType(),
-      selectedAlbumKeys: selectedAlbums,
-      order: this.trackOrder(),
-      searchText: this.searchService.searchText(),
-    });
-  });
+  readonly tracks = activeComputed<TrackModel[]>(
+    this.activeSignal,
+    () => {
+      const selectedArtists = this.artistSelection.getSelectedKeys();
+      const selectedAlbums = this.albumSelection.getSelectedKeys();
+      return this.data.getTracks({
+        selectedArtists,
+        artistType: this.artistType(),
+        selectedAlbumKeys: selectedAlbums,
+        order: this.trackOrder(),
+        searchText: this.searchService.debouncedSearchText(),
+      });
+    },
+    [],
+  );
 
   readonly artistTypeLabel = computed(() => {
     const t = this.artistType();
@@ -436,17 +465,25 @@ export class CollectionArtistsComponent {
     return this.translator.get(found?.labelKey ?? 'by-album');
   });
 
-  private readonly playingTrackId = computed<number | null>(
+  private readonly playingTrackId = activeComputed<number | null>(
+    this.activeSignal,
     () => this.playback.state().currentTrack?.id ?? null,
+    null,
   );
-  private readonly playingTrackPath = computed<string>(
+  private readonly playingTrackPath = activeComputed<string>(
+    this.activeSignal,
     () => this.playback.state().currentTrack?.path ?? '',
+    '',
   );
 
-  readonly isAudioPlaying = computed(() => {
-    const state = this.playback.state();
-    return state.isPlaying && state.canPause;
-  });
+  readonly isAudioPlaying = activeComputed<boolean>(
+    this.activeSignal,
+    () => {
+      const state = this.playback.state();
+      return state.isPlaying && state.canPause;
+    },
+    false,
+  );
 
   readonly trackByArtist = (_index: number, item: Artist) => item.name;
   readonly trackByAlbum = (_index: number, item: Album) => item.albumKey;
@@ -463,6 +500,7 @@ export class CollectionArtistsComponent {
     this.restorePersistedState();
 
     effect(() => {
+      if (!this.activeSignal()) return;
       this.totalsChange.emit(computeCollectionTotals(this.tracks()));
     });
   }

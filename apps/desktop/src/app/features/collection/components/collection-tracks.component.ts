@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   EventEmitter,
+  Input,
   NO_ERRORS_SCHEMA,
   Output,
   ViewChild,
@@ -34,9 +35,9 @@ import {
   CollectionPointerEventLike,
   CollectionSelectionModel,
   CollectionTotals,
+  activeComputed,
   computeCollectionTotals,
 } from '../collection-selection.helper';
-import { COLLECTION_STYLES } from '../collection.styles';
 
 export type TracksTableSortColumn = 'title' | TrackColumnKey;
 
@@ -80,7 +81,6 @@ const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COLLECTION_STYLES],
   template: `
     <div class="dp-pane">
       <!-- Top Header -->
@@ -221,6 +221,16 @@ const COLUMN_LABEL_KEYS: Readonly<Record<TrackColumnKey, string>> = {
 export class CollectionTracksComponent {
   @ViewChild('trackList') trackListRef?: DpVirtualListComponent<TrackModel>;
 
+  private readonly activeSignal = signal<boolean>(true);
+
+  @Input()
+  set active(value: boolean) {
+    this.activeSignal.set(Boolean(value));
+  }
+  get active(): boolean {
+    return this.activeSignal();
+  }
+
   @Output() readonly totalsChange = new EventEmitter<CollectionTotals>();
 
   readonly trackSelection = new CollectionSelectionModel<number>();
@@ -279,55 +289,59 @@ export class CollectionTracksComponent {
 
   private readonly sortPrefixes = computed<string>(() => this.settings.settings().sortPrefixes);
 
-  readonly orderedTracks = computed<TrackModel[]>(() => {
-    const base = this.data.getTracks({
-      searchText: this.searchService.searchText(),
-      order: 'none',
-    });
-    const col = this.sortColumn();
-    const asc = this.sortAscending();
-    const prefixes = this.sortPrefixes();
-    const dir = asc ? 1 : -1;
-
-    // Schwartzian transform: compute normalized string sort keys once per track (O(N) instead of O(N log N))
-    if (
-      col === 'title' ||
-      col === 'artists' ||
-      col === 'album' ||
-      col === 'genres'
-    ) {
-      const keyed = base.map((track) => {
-        let primary = '';
-        if (col === 'title') {
-          primary = SortHelper.normalizeForSort(track.title, prefixes);
-        } else if (col === 'artists') {
-          primary = SortHelper.normalizeForSort(track.artists.join(', '), prefixes);
-        } else if (col === 'album') {
-          primary = SortHelper.normalizeForSort(track.albumTitle, prefixes);
-        } else {
-          primary = SortHelper.normalizeForSort(track.genres.join(', '), prefixes);
-        }
-        return { track, primary };
+  readonly orderedTracks = activeComputed<TrackModel[]>(
+    this.activeSignal,
+    () => {
+      const base = this.data.getTracks({
+        searchText: this.searchService.debouncedSearchText(),
+        order: 'none',
       });
-      keyed.sort((a, b) => {
-        const cmp = a.primary < b.primary ? -1 : a.primary > b.primary ? 1 : 0;
-        if (cmp !== 0) return cmp * dir;
-        if (col === 'album') {
-          const discTrack =
-            a.track.discNumber - b.track.discNumber ||
-            a.track.trackNumber - b.track.trackNumber;
-          if (discTrack !== 0) return discTrack * dir;
-        }
-        return (a.track.id - b.track.id) * dir;
-      });
-      return keyed.map((k) => k.track);
-    }
+      const col = this.sortColumn();
+      const asc = this.sortAscending();
+      const prefixes = this.sortPrefixes();
+      const dir = asc ? 1 : -1;
 
-    return [...base].sort((a, b) => {
-      const cmp = this.compareTracksByColumn(a, b, col, prefixes);
-      return cmp * dir;
-    });
-  });
+      // Schwartzian transform: compute normalized string sort keys once per track (O(N) instead of O(N log N))
+      if (
+        col === 'title' ||
+        col === 'artists' ||
+        col === 'album' ||
+        col === 'genres'
+      ) {
+        const keyed = base.map((track) => {
+          let primary = '';
+          if (col === 'title') {
+            primary = SortHelper.normalizeForSort(track.title, prefixes);
+          } else if (col === 'artists') {
+            primary = SortHelper.normalizeForSort(track.artists.join(', '), prefixes);
+          } else if (col === 'album') {
+            primary = SortHelper.normalizeForSort(track.albumTitle, prefixes);
+          } else {
+            primary = SortHelper.normalizeForSort(track.genres.join(', '), prefixes);
+          }
+          return { track, primary };
+        });
+        keyed.sort((a, b) => {
+          const cmp = a.primary < b.primary ? -1 : a.primary > b.primary ? 1 : 0;
+          if (cmp !== 0) return cmp * dir;
+          if (col === 'album') {
+            const discTrack =
+              a.track.discNumber - b.track.discNumber ||
+              a.track.trackNumber - b.track.trackNumber;
+            if (discTrack !== 0) return discTrack * dir;
+          }
+          return (a.track.id - b.track.id) * dir;
+        });
+        return keyed.map((k) => k.track);
+      }
+
+      return [...base].sort((a, b) => {
+        const cmp = this.compareTracksByColumn(a, b, col, prefixes);
+        return cmp * dir;
+      });
+    },
+    [],
+  );
 
   readonly tracksLabel = computed(() =>
     this.translator.get(this.orderedTracks().length === 1 ? 'track' : 'tracks'),
@@ -336,16 +350,24 @@ export class CollectionTracksComponent {
   readonly sortDirectionIcon = computed(() =>
     this.sortAscending() ? 'las la-angle-up' : 'las la-angle-down',
   );
-  private readonly playingTrackId = computed<number | null>(
+  private readonly playingTrackId = activeComputed<number | null>(
+    this.activeSignal,
     () => this.playback.state().currentTrack?.id ?? null,
+    null,
   );
-  private readonly playingTrackPath = computed<string>(
+  private readonly playingTrackPath = activeComputed<string>(
+    this.activeSignal,
     () => this.playback.state().currentTrack?.path ?? '',
+    '',
   );
-  readonly isAudioPlaying = computed(() => {
-    const state = this.playback.state();
-    return state.isPlaying && state.canPause;
-  });
+  readonly isAudioPlaying = activeComputed<boolean>(
+    this.activeSignal,
+    () => {
+      const state = this.playback.state();
+      return state.isPlaying && state.canPause;
+    },
+    false,
+  );
 
   readonly trackByTrack = (_index: number, item: TrackModel) => item.id;
 
@@ -359,6 +381,7 @@ export class CollectionTracksComponent {
     private readonly contextMenu: DpContextMenuService,
   ) {
     effect(() => {
+      if (!this.activeSignal()) return;
       this.totalsChange.emit(computeCollectionTotals(this.orderedTracks()));
     });
   }

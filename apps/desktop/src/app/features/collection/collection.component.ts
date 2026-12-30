@@ -30,7 +30,6 @@ import {
 import { CollectionActionsService } from './collection-actions.service';
 import { CollectionDataService } from './collection-data.service';
 import { CollectionTotals } from './collection-selection.helper';
-import { COLLECTION_STYLES } from './collection.styles';
 import { CollectionAlbumsComponent } from './components/collection-albums.component';
 import { CollectionArtistsComponent } from './components/collection-artists.component';
 import { CollectionFoldersComponent } from './components/collection-folders.component';
@@ -87,7 +86,6 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COLLECTION_STYLES],
   template: `
     <div class="dp-collection-host">
       <!-- Top Sub-Menu Tab Bar & Search -->
@@ -147,7 +145,10 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
               [class.dp-collection-tab-panel-active]="activeTabIndex() === 0"
               [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 0"
             >
-              <dp-collection-artists (totalsChange)="onTotalsChange(0, $event)" />
+              <dp-collection-artists
+                [active]="activeTabIndex() === 0"
+                (totalsChange)="onTotalsChange(0, $event)"
+              />
             </div>
           }
           @if (hasVisitedTab(1)) {
@@ -156,7 +157,10 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
               [class.dp-collection-tab-panel-active]="activeTabIndex() === 1"
               [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 1"
             >
-              <dp-collection-genres (totalsChange)="onTotalsChange(1, $event)" />
+              <dp-collection-genres
+                [active]="activeTabIndex() === 1"
+                (totalsChange)="onTotalsChange(1, $event)"
+              />
             </div>
           }
           @if (hasVisitedTab(2)) {
@@ -165,7 +169,10 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
               [class.dp-collection-tab-panel-active]="activeTabIndex() === 2"
               [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 2"
             >
-              <dp-collection-albums (totalsChange)="onTotalsChange(2, $event)" />
+              <dp-collection-albums
+                [active]="activeTabIndex() === 2"
+                (totalsChange)="onTotalsChange(2, $event)"
+              />
             </div>
           }
           @if (hasVisitedTab(3)) {
@@ -174,7 +181,10 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
               [class.dp-collection-tab-panel-active]="activeTabIndex() === 3"
               [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 3"
             >
-              <dp-collection-tracks (totalsChange)="onTotalsChange(3, $event)" />
+              <dp-collection-tracks
+                [active]="activeTabIndex() === 3"
+                (totalsChange)="onTotalsChange(3, $event)"
+              />
             </div>
           }
           @if (hasVisitedTab(4)) {
@@ -183,7 +193,10 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
               [class.dp-collection-tab-panel-active]="activeTabIndex() === 4"
               [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 4"
             >
-              <dp-collection-playlists (totalsChange)="onTotalsChange(4, $event)" />
+              <dp-collection-playlists
+                [active]="activeTabIndex() === 4"
+                (totalsChange)="onTotalsChange(4, $event)"
+              />
             </div>
           }
           @if (hasVisitedTab(5)) {
@@ -192,7 +205,10 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
               [class.dp-collection-tab-panel-active]="activeTabIndex() === 5"
               [class.dp-collection-tab-panel-hidden]="activeTabIndex() !== 5"
             >
-              <dp-collection-folders (totalsChange)="onTotalsChange(5, $event)" />
+              <dp-collection-folders
+                [active]="activeTabIndex() === 5"
+                (totalsChange)="onTotalsChange(5, $event)"
+              />
             </div>
           }
         }

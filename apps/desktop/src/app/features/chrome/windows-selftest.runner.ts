@@ -120,8 +120,14 @@ function analyzeTree(nodes: readonly MasonDumpNode[]) {
   const fontFamilies = Array.from(
     new Set(visibleTextNodes.map((n) => n.fontFamily).filter((f) => Boolean(f))),
   );
+  const hoverEnabledCount = nodes.filter((n) => (n.eventMask & 4) !== 0).length;
+  const pointerMoveEnabledCount = nodes.filter((n) => (n.eventMask & 512) !== 0).length;
+  const anyEventMaskCount = nodes.filter((n) => n.eventMask !== 0).length;
   return {
     totalNodes: nodes.length,
+    hoverEnabledCount,
+    pointerMoveEnabledCount,
+    anyEventMaskCount,
     visibleTextCount: visibleTextNodes.length,
     clippedZeroTextCount: clippedZeroText.length,
     clippedSamples: clippedZeroText.slice(0, 5).map((n) => ({

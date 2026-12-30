@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional, signal } from '@angular/core';
+import { Inject, Injectable, OnDestroy, Optional, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   DYAD_DESKTOP_WINDOW,
@@ -73,20 +73,61 @@ export class NotificationService {
 // 2. SearchService
 // ---------------------------------------------------------------------------
 @Injectable({ providedIn: 'root' })
-export class SearchService {
+export class SearchService implements OnDestroy {
+  static readonly DEFAULT_DEBOUNCE_MS = 90;
+
   private readonly searchTextSignal = signal<string>('');
+  private readonly debouncedSearchTextSignal = signal<string>('');
+  private debounceTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Immediate input value for search boxes and synchronous callers. */
   readonly searchText = this.searchTextSignal.asReadonly();
 
-  setSearchText(text: string): void {
-    this.searchTextSignal.set(text ?? '');
+  /**
+   * Debounced (90 ms) search query for expensive collection filtering.
+   * Flushes immediately when cleared to empty/whitespace so Escape / Clear is instant.
+   */
+  readonly debouncedSearchText = this.debouncedSearchTextSignal.asReadonly();
+
+  setSearchText(text: string, debounceMs: number = SearchService.DEFAULT_DEBOUNCE_MS): void {
+    const next = text ?? '';
+    this.searchTextSignal.set(next);
+    this.clearDebounceTimer();
+
+    if (next.trim().length === 0 || debounceMs <= 0) {
+      this.debouncedSearchTextSignal.set(next);
+      return;
+    }
+
+    if (this.debouncedSearchTextSignal() === next) {
+      return;
+    }
+
+    this.debounceTimer = setTimeout(() => {
+      this.debounceTimer = undefined;
+      this.debouncedSearchTextSignal.set(this.searchTextSignal());
+    }, debounceMs);
   }
 
   clear(): void {
+    this.clearDebounceTimer();
     this.searchTextSignal.set('');
+    this.debouncedSearchTextSignal.set('');
   }
 
   get hasSearchText(): boolean {
     return this.searchTextSignal().trim().length > 0;
+  }
+
+  ngOnDestroy(): void {
+    this.clearDebounceTimer();
+  }
+
+  private clearDebounceTimer(): void {
+    if (this.debounceTimer !== undefined) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = undefined;
+    }
   }
 }
 

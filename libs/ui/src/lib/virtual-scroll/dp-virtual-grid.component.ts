@@ -220,19 +220,24 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
   }
 
   onScroll(event?: any): void {
-    const host = this.scrollHostRef?.nativeElement ?? event?.object ?? event?.target;
-    const rawScrollTop =
-      typeof host?.scrollTop === 'number'
-        ? host.scrollTop
-        : typeof event?.scrollY === 'number'
-          ? event.scrollY
-          : this.lastScrollTop;
+    let rawScrollTop: number;
+    if (typeof event?.scrollY === 'number') {
+      rawScrollTop = event.scrollY;
+    } else if (typeof event?.target?.scrollTop === 'number') {
+      rawScrollTop = event.target.scrollTop;
+    } else if (typeof event?.object?.verticalOffset === 'number') {
+      rawScrollTop = event.object.verticalOffset;
+    } else {
+      const host = this.scrollHostRef?.nativeElement ?? event?.object ?? event?.target;
+      rawScrollTop = typeof host?.scrollTop === 'number' ? host.scrollTop : this.lastScrollTop;
+    }
     const safeTop = Math.max(0, Number.isFinite(rawScrollTop) ? rawScrollTop : 0);
     if (safeTop === this.lastScrollTop) {
       return;
     }
     this.lastScrollTop = safeTop;
 
+    const prevRange = this.range();
     const nextRange = computeVirtualGridRange({
       itemCount: this.itemsSignal().length,
       itemWidth: this.itemWidthSignal(),
@@ -244,9 +249,11 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
       overscanRows: this.overscanRowsSignal(),
     });
     const rangeChanged =
-      nextRange.startRow !== this.lastStartRow ||
-      nextRange.endRow !== this.lastEndRow ||
-      nextRange.columns !== this.lastColumns;
+      nextRange.startIndex !== prevRange.startIndex ||
+      nextRange.endIndex !== prevRange.endIndex ||
+      nextRange.startRow !== prevRange.startRow ||
+      nextRange.endRow !== prevRange.endRow ||
+      nextRange.columns !== prevRange.columns;
     if (rangeChanged) {
       this.lastStartRow = nextRange.startRow;
       this.lastEndRow = nextRange.endRow;
@@ -311,9 +318,8 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
     if (!host) {
       return;
     }
-    const rect = measureElementRect(host);
-    const width = host.clientWidth || rect.width;
-    const height = host.clientHeight || rect.height;
+    const { width, height } = measureElementRect(host);
+    const prevRange = this.range();
     let changed = false;
 
     if (width > 0 && Math.abs(width - this.viewportWidthSignal()) > 4) {
@@ -327,9 +333,11 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
     if (changed) {
       const currentRange = this.range();
       const rangeChanged =
-        currentRange.startRow !== this.lastStartRow ||
-        currentRange.endRow !== this.lastEndRow ||
-        currentRange.columns !== this.lastColumns;
+        currentRange.startIndex !== prevRange.startIndex ||
+        currentRange.endIndex !== prevRange.endIndex ||
+        currentRange.startRow !== prevRange.startRow ||
+        currentRange.endRow !== prevRange.endRow ||
+        currentRange.columns !== prevRange.columns;
       this.lastStartRow = currentRange.startRow;
       this.lastEndRow = currentRange.endRow;
       this.lastColumns = currentRange.columns;

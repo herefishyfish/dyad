@@ -3,6 +3,7 @@ import {
   Component,
   EventEmitter,
   Inject,
+  Input,
   NO_ERRORS_SCHEMA,
   OnDestroy,
   OnInit,
@@ -54,9 +55,9 @@ import {
   CollectionPointerEventLike,
   CollectionSelectionModel,
   CollectionTotals,
+  activeComputed,
   computeCollectionTotals,
 } from '../collection-selection.helper';
-import { COLLECTION_STYLES } from '../collection.styles';
 
 const PLAYLIST_TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string }> = [
   { value: 'none', labelKey: 'by-playlist-name-ascending' },
@@ -81,7 +82,6 @@ const PLAYLIST_TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COLLECTION_STYLES],
   template: `
     <dp-split-pane
       [panes]="3"
@@ -386,6 +386,18 @@ const PLAYLIST_TRACK_ORDERS: ReadonlyArray<{ value: TrackOrder; labelKey: string
   `,
 })
 export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
+  private readonly activeSignal = signal<boolean>(true);
+  private lastLoadedRevision = -1;
+  private lastLoadedPlaylistPath = '';
+
+  @Input()
+  set active(value: boolean) {
+    this.activeSignal.set(Boolean(value));
+  }
+  get active(): boolean {
+    return this.activeSignal();
+  }
+
   @Output() readonly totalsChange = new EventEmitter<CollectionTotals>();
 
   private readonly subs = new Subscription();
@@ -434,31 +446,48 @@ export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
   readonly showLove = computed(() => this.settings.settings().showLove);
   readonly trackRowHeight = computed(() => (this.useCompactTrackListView() ? 28 : 42));
 
-  readonly visiblePlaylists = computed<Playlist[]>(() => {
-    const q = this.searchService.searchText().trim();
-    const filtered = q
-      ? this.playlists().filter((p) => SearchHelper.matches(p.name, q))
-      : this.playlists();
-    return SortHelper.sortPlaylists(
-      filtered,
-      this.playlistOrder() === 'byPlaylistNameDescending',
-    );
-  });
+  readonly visiblePlaylists = activeComputed<Playlist[]>(
+    this.activeSignal,
+    () => {
+      const q = this.searchService.debouncedSearchText().trim();
+      const filtered = q
+        ? this.playlists().filter((p) => SearchHelper.matches(p.name, q))
+        : this.playlists();
+      return SortHelper.sortPlaylists(
+        filtered,
+        this.playlistOrder() === 'byPlaylistNameDescending',
+      );
+    },
+    [],
+  );
 
-  readonly visibleTracks = computed<TrackModel[]>(() => {
-    const q = this.searchService.searchText().trim();
-    const base = q
-      ? this.rawPlaylistTracks().filter((t) => this.data.trackMatchesSearch(t, q))
-      : this.rawPlaylistTracks();
-    const order = this.trackOrder();
-    if (order === 'none') return base;
-    return SortHelper.sortTracks(base, order, this.settings.settings().sortPrefixes);
-  });
+  readonly visibleTracks = activeComputed<TrackModel[]>(
+    this.activeSignal,
+    () => {
+      const q = this.searchService.debouncedSearchText().trim();
+      const base = q
+        ? this.rawPlaylistTracks().filter((t) => this.data.trackMatchesSearch(t, q))
+        : this.rawPlaylistTracks();
+      const order = this.trackOrder();
+      if (order === 'none') return base;
+      return SortHelper.sortTracks(base, order, this.settings.settings().sortPrefixes);
+    },
+    [],
+  );
 
-  readonly canReorderSelectedPlaylist = computed<boolean>(() => {
-    const pl = this.selectedPlaylist();
-    return Boolean(pl && !pl.isSmartPlaylist && this.trackOrder() === 'none' && !this.searchService.hasSearchText);
-  });
+  readonly canReorderSelectedPlaylist = activeComputed<boolean>(
+    this.activeSignal,
+    () => {
+      const pl = this.selectedPlaylist();
+      return Boolean(
+        pl &&
+          !pl.isSmartPlaylist &&
+          this.trackOrder() === 'none' &&
+          this.searchService.debouncedSearchText().trim().length === 0,
+      );
+    },
+    false,
+  );
 
   readonly foldersLabel = computed(() => this.translator.get('playlist-folders'));
   readonly unsortedLabel = computed(() => this.translator.get('unsorted'));
@@ -482,16 +511,24 @@ export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
     const found = PLAYLIST_TRACK_ORDERS.find((o) => o.value === order);
     return this.translator.get(found?.labelKey ?? 'by-album');
   });
-  private readonly playingTrackId = computed<number | null>(
+  private readonly playingTrackId = activeComputed<number | null>(
+    this.activeSignal,
     () => this.playback.state().currentTrack?.id ?? null,
+    null,
   );
-  private readonly playingTrackPath = computed<string>(
+  private readonly playingTrackPath = activeComputed<string>(
+    this.activeSignal,
     () => this.playback.state().currentTrack?.path ?? '',
+    '',
   );
-  readonly isAudioPlaying = computed(() => {
-    const state = this.playback.state();
-    return state.isPlaying && state.canPause;
-  });
+  readonly isAudioPlaying = activeComputed<boolean>(
+    this.activeSignal,
+    () => {
+      const state = this.playback.state();
+      return state.isPlaying && state.canPause;
+    },
+    false,
+  );
 
   readonly trackByFolder = (_index: number, item: PlaylistFolder) => item.path;
   readonly trackByPlaylist = (_index: number, item: Playlist) => item.path;
@@ -513,14 +550,18 @@ export class CollectionPlaylistsComponent implements OnInit, OnDestroy {
     this.restorePersistedState();
 
     effect(() => {
+      if (!this.activeSignal()) return;
       this.totalsChange.emit(computeCollectionTotals(this.visibleTracks()));
     });
 
     effect(() => {
+      if (!this.activeSignal()) return;
       // Reload playlist tracks when underlying collection revision changes
-      this.data.revision();
+      const rev = this.data.revision();
       const pl = this.selectedPlaylist();
-      if (pl) {
+      if (pl && (rev !== this.lastLoadedRevision || pl.path !== this.lastLoadedPlaylistPath)) {
+        this.lastLoadedRevision = rev;
+        this.lastLoadedPlaylistPath = pl.path;
         void this.loadTracksForPlaylistAsync(pl);
       }
     });

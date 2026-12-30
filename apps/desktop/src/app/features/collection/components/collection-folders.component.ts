@@ -3,6 +3,7 @@ import {
   Component,
   EventEmitter,
   Inject,
+  Input,
   NO_ERRORS_SCHEMA,
   Optional,
   Output,
@@ -41,9 +42,9 @@ import {
   CollectionPointerEventLike,
   CollectionSelectionModel,
   CollectionTotals,
+  activeComputed,
   computeCollectionTotals,
 } from '../collection-selection.helper';
-import { COLLECTION_STYLES } from '../collection.styles';
 
 interface SubfolderItem {
   readonly path: string;
@@ -88,7 +89,6 @@ function getBaseName(p: string): string {
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [COLLECTION_STYLES],
   template: `
     <dp-split-pane
       [panes]="2"
@@ -234,6 +234,17 @@ function getBaseName(p: string): string {
 export class CollectionFoldersComponent {
   @ViewChild('trackList') trackListRef?: DpVirtualListComponent<TrackModel>;
 
+  private readonly activeSignal = signal<boolean>(true);
+  private lastRefreshedDir: string | null = null;
+
+  @Input()
+  set active(value: boolean) {
+    this.activeSignal.set(Boolean(value));
+  }
+  get active(): boolean {
+    return this.activeSignal();
+  }
+
   @Output() readonly totalsChange = new EventEmitter<CollectionTotals>();
 
   readonly trackSelection = new CollectionSelectionModel<number>();
@@ -274,81 +285,89 @@ export class CollectionFoldersComponent {
     return root.path;
   });
 
-  readonly subfolders = computed<SubfolderItem[]>(() => {
-    const root = this.openedFolder();
-    const current = this.currentBrowsePath();
-    if (!root || !current) return [];
+  readonly subfolders = activeComputed<SubfolderItem[]>(
+    this.activeSignal,
+    () => {
+      const root = this.openedFolder();
+      const current = this.currentBrowsePath();
+      if (!root || !current) return [];
 
-    const items: SubfolderItem[] = [];
-    const normRoot = normalizePath(root.path);
-    const normCurrent = normalizePath(current);
+      const items: SubfolderItem[] = [];
+      const normRoot = normalizePath(root.path);
+      const normCurrent = normalizePath(current);
 
-    if (normCurrent !== normRoot) {
-      items.push({
-        path: getParentDirectory(current),
-        displayName: '..',
-        isGoToParent: true,
-      });
-    }
+      if (normCurrent !== normRoot) {
+        items.push({
+          path: getParentDirectory(current),
+          displayName: '..',
+          isGoToParent: true,
+        });
+      }
 
-    // Merge real filesystem subdirectories with indexed-track derived subdirectories
-    const childDirMap = new Map<string, string>();
-    for (const dir of this.diskSubdirectories()) {
-      childDirMap.set(normalizePath(dir), dir);
-    }
+      // Merge real filesystem subdirectories with indexed-track derived subdirectories
+      const childDirMap = new Map<string, string>();
+      for (const dir of this.diskSubdirectories()) {
+        childDirMap.set(normalizePath(dir), dir);
+      }
 
-    const prefix = `${normCurrent}/`;
-    for (const track of this.data.tracks()) {
-      const dirPath = getParentDirectory(track.path);
-      const normDir = normalizePath(dirPath);
-      if (normDir.startsWith(prefix)) {
-        const rest = normDir.slice(prefix.length);
-        const firstSegment = rest.split('/')[0];
-        if (firstSegment) {
-          const sep = this.fs?.pathSeparator ?? (current.includes('\\') ? '\\' : '/');
-          const origRest = dirPath.slice(current.replace(/[\\/]+$/, '').length + 1);
-          const origSegment = origRest.split(/[\\/]/)[0] || firstSegment;
-          const candidate = `${current.replace(/[\\/]+$/, '')}${sep}${origSegment}`;
-          const candidateNorm = normalizePath(candidate);
-          if (!childDirMap.has(candidateNorm)) {
-            childDirMap.set(candidateNorm, candidate);
+      const prefix = `${normCurrent}/`;
+      for (const track of this.data.tracks()) {
+        const dirPath = getParentDirectory(track.path);
+        const normDir = normalizePath(dirPath);
+        if (normDir.startsWith(prefix)) {
+          const rest = normDir.slice(prefix.length);
+          const firstSegment = rest.split('/')[0];
+          if (firstSegment) {
+            const sep = this.fs?.pathSeparator ?? (current.includes('\\') ? '\\' : '/');
+            const origRest = dirPath.slice(current.replace(/[\\/]+$/, '').length + 1);
+            const origSegment = origRest.split(/[\\/]/)[0] || firstSegment;
+            const candidate = `${current.replace(/[\\/]+$/, '')}${sep}${origSegment}`;
+            const candidateNorm = normalizePath(candidate);
+            if (!childDirMap.has(candidateNorm)) {
+              childDirMap.set(candidateNorm, candidate);
+            }
           }
         }
       }
-    }
 
-    const sortedChildren = Array.from(childDirMap.values()).sort((a, b) =>
-      SortHelper.compareStrings(getBaseName(a), getBaseName(b)),
-    );
+      const sortedChildren = Array.from(childDirMap.values()).sort((a, b) =>
+        SortHelper.compareStrings(getBaseName(a), getBaseName(b)),
+      );
 
-    for (const dirPath of sortedChildren) {
-      items.push({
-        path: dirPath,
-        displayName: getBaseName(dirPath),
-        isGoToParent: false,
+      for (const dirPath of sortedChildren) {
+        items.push({
+          path: dirPath,
+          displayName: getBaseName(dirPath),
+          isGoToParent: false,
+        });
+      }
+
+      return items;
+    },
+    [],
+  );
+
+  readonly tracks = activeComputed<TrackModel[]>(
+    this.activeSignal,
+    () => {
+      const current = this.currentBrowsePath();
+      if (!current) return [];
+      const normCurrent = normalizePath(current);
+      const query = this.searchService.debouncedSearchText().trim();
+
+      let matching = this.data.tracks().filter((t) => {
+        const trackDir = normalizePath(getParentDirectory(t.path));
+        return trackDir === normCurrent;
       });
-    }
 
-    return items;
-  });
+      if (query) {
+        matching = matching.filter((t) => this.data.trackMatchesSearch(t, query));
+      }
 
-  readonly tracks = computed<TrackModel[]>(() => {
-    const current = this.currentBrowsePath();
-    if (!current) return [];
-    const normCurrent = normalizePath(current);
-    const query = this.searchService.searchText().trim();
-
-    let matching = this.data.tracks().filter((t) => {
-      const trackDir = normalizePath(getParentDirectory(t.path));
-      return trackDir === normCurrent;
-    });
-
-    if (query) {
-      matching = matching.filter((t) => this.data.trackMatchesSearch(t, query));
-    }
-
-    return SortHelper.sortTracks(matching, this.trackOrder(), this.settings.settings().sortPrefixes);
-  });
+      return SortHelper.sortTracks(matching, this.trackOrder(), this.settings.settings().sortPrefixes);
+    },
+    [],
+  );
 
   readonly useCompactTrackListView = computed(() => this.settings.settings().useCompactTrackListView);
   readonly showLove = computed(() => this.settings.settings().showLove);
@@ -373,16 +392,24 @@ export class CollectionFoldersComponent {
     const found = FOLDER_TRACK_ORDERS.find((o) => o.value === this.trackOrder());
     return this.translator.get(found?.labelKey ?? 'by-track-title-ascending');
   });
-  private readonly playingTrackId = computed<number | null>(
+  private readonly playingTrackId = activeComputed<number | null>(
+    this.activeSignal,
     () => this.playback.state().currentTrack?.id ?? null,
+    null,
   );
-  private readonly playingTrackPath = computed<string>(
+  private readonly playingTrackPath = activeComputed<string>(
+    this.activeSignal,
     () => this.playback.state().currentTrack?.path ?? '',
+    '',
   );
-  readonly isAudioPlaying = computed(() => {
-    const state = this.playback.state();
-    return state.isPlaying && state.canPause;
-  });
+  readonly isAudioPlaying = activeComputed<boolean>(
+    this.activeSignal,
+    () => {
+      const state = this.playback.state();
+      return state.isPlaying && state.canPause;
+    },
+    false,
+  );
 
   readonly trackBySubfolder = (_index: number, item: SubfolderItem) => item.path;
   readonly trackByTrack = (_index: number, item: TrackModel) => item.id;
@@ -399,11 +426,16 @@ export class CollectionFoldersComponent {
     this.restorePersistedState();
 
     effect(() => {
+      if (!this.activeSignal()) return;
       const dir = this.currentBrowsePath();
-      void this.refreshDiskSubdirectoriesAsync(dir);
+      if (dir !== this.lastRefreshedDir) {
+        this.lastRefreshedDir = dir;
+        void this.refreshDiskSubdirectoriesAsync(dir);
+      }
     });
 
     effect(() => {
+      if (!this.activeSignal()) return;
       this.totalsChange.emit(computeCollectionTotals(this.tracks()));
     });
   }

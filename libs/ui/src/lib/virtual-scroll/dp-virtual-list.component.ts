@@ -168,19 +168,24 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
   }
 
   onScroll(event?: any): void {
-    const host = this.scrollHostRef?.nativeElement ?? event?.object ?? event?.target;
-    const rawScrollTop =
-      typeof host?.scrollTop === 'number'
-        ? host.scrollTop
-        : typeof event?.scrollY === 'number'
-          ? event.scrollY
-          : this.lastScrollTop;
+    let rawScrollTop: number;
+    if (typeof event?.scrollY === 'number') {
+      rawScrollTop = event.scrollY;
+    } else if (typeof event?.target?.scrollTop === 'number') {
+      rawScrollTop = event.target.scrollTop;
+    } else if (typeof event?.object?.verticalOffset === 'number') {
+      rawScrollTop = event.object.verticalOffset;
+    } else {
+      const host = this.scrollHostRef?.nativeElement ?? event?.object ?? event?.target;
+      rawScrollTop = typeof host?.scrollTop === 'number' ? host.scrollTop : this.lastScrollTop;
+    }
     const safeTop = Math.max(0, Number.isFinite(rawScrollTop) ? rawScrollTop : 0);
     if (safeTop === this.lastScrollTop) {
       return;
     }
     this.lastScrollTop = safeTop;
 
+    const prevRange = this.range();
     const nextRange = computeVirtualListRange({
       itemCount: this.itemsSignal().length,
       itemHeight: this.itemHeightSignal(),
@@ -189,7 +194,8 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
       overscan: this.overscanSignal(),
     });
     const rangeChanged =
-      nextRange.startIndex !== this.lastRangeStart || nextRange.endIndex !== this.lastRangeEnd;
+      nextRange.startIndex !== prevRange.startIndex ||
+      nextRange.endIndex !== prevRange.endIndex;
     if (rangeChanged) {
       this.lastRangeStart = nextRange.startIndex;
       this.lastRangeEnd = nextRange.endIndex;
@@ -249,13 +255,14 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
     if (!host) {
       return;
     }
-    const height = host.clientHeight || measureElementRect(host).height;
+    const { height } = measureElementRect(host);
     if (height > 0 && Math.abs(height - this.viewportHeightSignal()) > 4) {
+      const prevRange = this.range();
       this.viewportHeightSignal.set(height);
       const currentRange = this.range();
       const rangeChanged =
-        currentRange.startIndex !== this.lastRangeStart ||
-        currentRange.endIndex !== this.lastRangeEnd;
+        currentRange.startIndex !== prevRange.startIndex ||
+        currentRange.endIndex !== prevRange.endIndex;
       this.lastRangeStart = currentRange.startIndex;
       this.lastRangeEnd = currentRange.endIndex;
       if (rangeChanged && this.visibleRangeChange.observed) {
