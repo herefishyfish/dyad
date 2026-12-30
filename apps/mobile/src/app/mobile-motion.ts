@@ -193,6 +193,125 @@ function centerPivot(nativeView: any): void {
   }
 }
 
+const activeAlphaAnimators = new WeakMap<object, any>();
+const motionGenerations = new WeakMap<object, number>();
+
+function cancelAndroidAlphaAnimator(nativeView: any): void {
+  if (!nativeView || typeof nativeView !== 'object') return;
+  const prev = activeAlphaAnimators.get(nativeView);
+  if (prev) {
+    activeAlphaAnimators.delete(nativeView);
+    try {
+      prev.cancel?.();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+function nextMotionGeneration(nativeView: any): number {
+  cancelAndroidAlphaAnimator(nativeView);
+  if (!nativeView || typeof nativeView !== 'object') return 0;
+  const next = (motionGenerations.get(nativeView) ?? 0) + 1;
+  motionGenerations.set(nativeView, next);
+  return next;
+}
+
+function isMasonAndroidView(nativeView: any): boolean {
+  try {
+    const clsName = String(nativeView?.getClass?.()?.getName?.() ?? '');
+    return clsName.startsWith('org.nativescript.mason.');
+  } catch {
+    return false;
+  }
+}
+
+function createJavaFloatPair(from: number, to: number): any {
+  const arrayCtor = Array as unknown as { create?: (type: string, len: number) => any };
+  if (typeof arrayCtor.create === 'function') {
+    const arr = arrayCtor.create('float', 2);
+    arr[0] = from;
+    arr[1] = to;
+    return arr;
+  }
+  return [from, to];
+}
+
+/**
+ * MasonKit Android views (`Scroll` / `View`) override `public void setAlpha(float)` to manage
+ * `node.fade` (`Opacity.begin`). Android's `ViewPropertyAnimator.alpha()` calls package-private
+ * `setAlphaNoInvalidation()`, bypassing `setAlpha(1.0f)` at completion and leaving `node.fade`
+ * stuck at an intermediate dim value. On MasonKit views we therefore drive `alpha` via native
+ * `ObjectAnimator.ofFloat(view, "alpha", ...)` which invokes `public setAlpha(float)` on every
+ * frame and clears `node.fade = null` at `1.0f`.
+ */
+function applyAndroidAlphaAnimation(
+  nativeView: any,
+  anim: any,
+  fromAlpha: number,
+  toAlpha: number,
+  durationMs: number,
+  interp: any | null
+): void {
+  const ObjectAnimator = (globalThis as any)?.android?.animation?.ObjectAnimator;
+  if (isMasonAndroidView(nativeView) && typeof ObjectAnimator?.ofFloat === 'function') {
+    try {
+      const alphaAnim = ObjectAnimator.ofFloat(
+        nativeView,
+        'alpha',
+        createJavaFloatPair(fromAlpha, toAlpha)
+      );
+      alphaAnim.setDuration(durationMs);
+      if (interp) {
+        alphaAnim.setInterpolator(interp);
+      }
+      activeAlphaAnimators.set(nativeView, alphaAnim);
+      alphaAnim.start();
+      return;
+    } catch {
+      // Fall back to ViewPropertyAnimator
+    }
+  }
+  anim.alpha(toAlpha);
+}
+
+/**
+ * Guarantees that an entrance/recovery animation lands on its exact resting visual state
+ * (`alpha = 1`, `translation = 0`, `scale = targetScale`) via `withEndAction` plus a
+ * generation-guarded fallback timer so interrupted/rapid transitions never leave views dimmed.
+ */
+function attachMotionSettleGuard(
+  nativeView: any,
+  anim: any,
+  gen: number,
+  durationMs: number,
+  settle: () => void
+): void {
+  let settled = false;
+  let guardTimer: ReturnType<typeof setTimeout> | null = null;
+  const runSettle = (): void => {
+    if (settled) return;
+    settled = true;
+    if (guardTimer !== null) {
+      clearTimeout(guardTimer);
+      guardTimer = null;
+    }
+    if (nativeView && typeof nativeView === 'object' && motionGenerations.get(nativeView) !== gen) {
+      return;
+    }
+    try {
+      settle();
+    } catch {
+      // Ignore on detached views
+    }
+  };
+  const endRunnable = createRunnable(runSettle);
+  if (endRunnable && typeof anim?.withEndAction === 'function') {
+    anim.withEndAction(endRunnable);
+  }
+  guardTimer = setTimeout(runSettle, Math.max(0, durationMs) + 90);
+}
+
 /**
  * Computes soft rubber-band resistance for overscrolling past a boundary (e.g. upward pull on sheet).
  */
@@ -557,16 +676,22 @@ export function animateSlideFadeIn(
     return;
   }
   try {
+    const gen = nextMotionGeneration(nativeView);
     const offsetPx = fromOffsetDp * getDensity();
     nativeView.animate?.()?.cancel?.();
     nativeView.setAlpha?.(0);
     nativeView.setTranslationY?.(offsetPx);
 
-    const anim = nativeView.animate().alpha(1).translationY(0).setDuration(durationMs);
+    const anim = nativeView.animate().translationY(0).setDuration(durationMs);
     const interp = createEmphasizedDecelerate();
     if (interp) {
       anim.setInterpolator(interp);
     }
+    applyAndroidAlphaAnimation(nativeView, anim, 0, 1, durationMs, interp);
+    attachMotionSettleGuard(nativeView, anim, gen, durationMs, () => {
+      nativeView.setAlpha?.(1);
+      nativeView.setTranslationY?.(0);
+    });
     anim.start();
   } catch {
     try {
@@ -622,14 +747,24 @@ export function animateSlideFadeOut(
   }
 
   try {
+    nextMotionGeneration(nativeView);
     guardTimer = setTimeout(done, durationMs + 90);
     const offsetPx = toOffsetDp * getDensity();
     nativeView.animate?.()?.cancel?.();
-    const anim = nativeView.animate().alpha(0).translationY(offsetPx).setDuration(durationMs);
+    const anim = nativeView.animate().translationY(offsetPx).setDuration(durationMs);
     const interp = createAccelerateInterpolator();
     if (interp) {
       anim.setInterpolator(interp);
     }
+    const startAlpha = Number(nativeView.getAlpha?.() ?? 1);
+    applyAndroidAlphaAnimation(
+      nativeView,
+      anim,
+      Number.isFinite(startAlpha) ? startAlpha : 1,
+      0,
+      durationMs,
+      interp
+    );
     const endRunnable = createRunnable(done);
     if (endRunnable && typeof anim.withEndAction === 'function') {
       anim.withEndAction(endRunnable);
@@ -668,15 +803,21 @@ export function animatePillIndicatorIn(
     return;
   }
   try {
+    const gen = nextMotionGeneration(nativeView);
     centerPivot(nativeView);
     nativeView.animate?.()?.cancel?.();
     nativeView.setAlpha?.(0.35);
     nativeView.setScaleX?.(0.72);
-    const anim = nativeView.animate().alpha(1).scaleX(1).setDuration(durationMs);
+    const anim = nativeView.animate().scaleX(1).setDuration(durationMs);
     const interp = createSnappyInterpolator();
     if (interp) {
       anim.setInterpolator(interp);
     }
+    applyAndroidAlphaAnimation(nativeView, anim, 0.35, 1, durationMs, interp);
+    attachMotionSettleGuard(nativeView, anim, gen, durationMs, () => {
+      nativeView.setAlpha?.(1);
+      nativeView.setScaleX?.(1);
+    });
     anim.start();
   } catch {
     try {
@@ -718,6 +859,7 @@ export function animateCrossfadeScaleIn(
     return;
   }
   try {
+    const gen = nextMotionGeneration(nativeView);
     centerPivot(nativeView);
     const startScale = Math.max(0.85, targetScale * 0.94);
     nativeView.animate?.()?.cancel?.();
@@ -727,7 +869,6 @@ export function animateCrossfadeScaleIn(
 
     const anim = nativeView
       .animate()
-      .alpha(1)
       .scaleX(targetScale)
       .scaleY(targetScale)
       .setDuration(durationMs);
@@ -735,6 +876,12 @@ export function animateCrossfadeScaleIn(
     if (interp) {
       anim.setInterpolator(interp);
     }
+    applyAndroidAlphaAnimation(nativeView, anim, 0, 1, durationMs, interp);
+    attachMotionSettleGuard(nativeView, anim, gen, durationMs, () => {
+      nativeView.setAlpha?.(1);
+      nativeView.setScaleX?.(targetScale);
+      nativeView.setScaleY?.(targetScale);
+    });
     anim.start();
   } catch {
     try {
@@ -916,6 +1063,7 @@ export function setNativeDragTransform(
   }
   try {
     const density = getDensity();
+    nextMotionGeneration(nativeView);
     nativeView.animate?.()?.cancel?.();
     centerPivot(nativeView);
     nativeView.setTranslationX?.(dxDip * density);
@@ -957,6 +1105,8 @@ export function animateSnapBack(
     return;
   }
   try {
+    const gen = nextMotionGeneration(nativeView);
+    const startAlpha = Number(nativeView.getAlpha?.() ?? 1);
     centerPivot(nativeView);
     nativeView.animate?.()?.cancel?.();
     const anim = nativeView
@@ -964,7 +1114,6 @@ export function animateSnapBack(
       .translationX(0)
       .translationY(0)
       .rotation(0)
-      .alpha(1)
       .scaleX(targetScale)
       .scaleY(targetScale)
       .setDuration(durationMs);
@@ -972,6 +1121,22 @@ export function animateSnapBack(
     if (interp) {
       anim.setInterpolator(interp);
     }
+    applyAndroidAlphaAnimation(
+      nativeView,
+      anim,
+      Number.isFinite(startAlpha) ? startAlpha : 1,
+      1,
+      durationMs,
+      interp
+    );
+    attachMotionSettleGuard(nativeView, anim, gen, durationMs, () => {
+      nativeView.setTranslationX?.(0);
+      nativeView.setTranslationY?.(0);
+      nativeView.setRotation?.(0);
+      nativeView.setAlpha?.(1);
+      nativeView.setScaleX?.(targetScale);
+      nativeView.setScaleY?.(targetScale);
+    });
     anim.start();
   } catch {
     try {
@@ -1061,6 +1226,7 @@ export function animateTrackSwipeTransition(
     try {
       const density = getDensity();
       const enterOffsetPx = (direction === 'next' ? distanceDip : -distanceDip) * density * 0.68;
+      const inGen = nextMotionGeneration(nativeView);
       nativeView.animate?.()?.cancel?.();
       centerPivot(nativeView);
       nativeView.setTranslationX?.(enterOffsetPx);
@@ -1073,7 +1239,6 @@ export function animateTrackSwipeTransition(
       const inAnim = nativeView
         .animate()
         .translationX(0)
-        .alpha(1)
         .scaleX(targetScale)
         .scaleY(targetScale)
         .setDuration(durationInMs);
@@ -1081,21 +1246,33 @@ export function animateTrackSwipeTransition(
       if (interp) {
         inAnim.setInterpolator(interp);
       }
+      applyAndroidAlphaAnimation(nativeView, inAnim, 0.15, 1, durationInMs, interp);
+      attachMotionSettleGuard(nativeView, inAnim, inGen, durationInMs, () => {
+        nativeView.setTranslationX?.(0);
+        nativeView.setTranslationY?.(0);
+        nativeView.setRotation?.(0);
+        nativeView.setAlpha?.(1);
+        nativeView.setScaleX?.(targetScale);
+        nativeView.setScaleY?.(targetScale);
+      });
       inAnim.start();
 
       if (metaView) {
+        const metaDur = Math.min(DYAD_MOTION_DURATION.screen, durationInMs + 20);
+        const metaGen = nextMotionGeneration(metaView);
         const metaEnterPx = (direction === 'next' ? distanceDip : -distanceDip) * density * 0.24;
         metaView.animate?.()?.cancel?.();
         metaView.setTranslationX?.(metaEnterPx);
         metaView.setAlpha?.(0);
-        const metaIn = metaView
-          .animate()
-          .translationX(0)
-          .alpha(1)
-          .setDuration(Math.min(DYAD_MOTION_DURATION.screen, durationInMs + 20));
+        const metaIn = metaView.animate().translationX(0).setDuration(metaDur);
         if (interp) {
           metaIn.setInterpolator(interp);
         }
+        applyAndroidAlphaAnimation(metaView, metaIn, 0, 1, metaDur, interp);
+        attachMotionSettleGuard(metaView, metaIn, metaGen, metaDur, () => {
+          metaView.setTranslationX?.(0);
+          metaView.setAlpha?.(1);
+        });
         metaIn.start();
       }
     } catch {
@@ -1119,30 +1296,45 @@ export function animateTrackSwipeTransition(
     const density = getDensity();
     const exitPx = (direction === 'next' ? -distanceDip : distanceDip) * density;
     const exitRot = direction === 'next' ? -3.5 : 3.5;
+    nextMotionGeneration(nativeView);
     nativeView.animate?.()?.cancel?.();
     centerPivot(nativeView);
     const outAnim = nativeView
       .animate()
       .translationX(exitPx)
       .rotation(exitRot)
-      .alpha(0.1)
       .setDuration(durationOutMs);
     const outInterp = createAccelerateInterpolator() ?? createEmphasizedDecelerate();
     if (outInterp) {
       outAnim.setInterpolator(outInterp);
     }
+    const startAlpha = Number(nativeView.getAlpha?.() ?? 1);
+    applyAndroidAlphaAnimation(
+      nativeView,
+      outAnim,
+      Number.isFinite(startAlpha) ? startAlpha : 1,
+      0.1,
+      durationOutMs,
+      outInterp
+    );
 
     if (metaView) {
       const metaExitPx = exitPx * 0.28;
+      nextMotionGeneration(metaView);
       metaView.animate?.()?.cancel?.();
-      const metaOut = metaView
-        .animate()
-        .translationX(metaExitPx)
-        .alpha(0)
-        .setDuration(durationOutMs);
+      const metaOut = metaView.animate().translationX(metaExitPx).setDuration(durationOutMs);
       if (outInterp) {
         metaOut.setInterpolator(outInterp);
       }
+      const metaStartAlpha = Number(metaView.getAlpha?.() ?? 1);
+      applyAndroidAlphaAnimation(
+        metaView,
+        metaOut,
+        Number.isFinite(metaStartAlpha) ? metaStartAlpha : 1,
+        0,
+        durationOutMs,
+        outInterp
+      );
       metaOut.start();
     }
 
