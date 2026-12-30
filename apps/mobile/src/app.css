@@ -162,6 +162,7 @@ dp-mobile-remote-sheet {
   flex-direction: column;
   flex-grow: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .m-collection-fill {
@@ -398,6 +399,7 @@ dp-mobile-remote-sheet {
   align-items: center;
   justify-content: space-between;
   padding: 10 16;
+  background-color: var(--dp-surface-0);
   border-bottom-width: 1;
   border-bottom-color: var(--dp-border-subtle);
 }

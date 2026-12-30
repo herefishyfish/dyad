@@ -245,7 +245,11 @@ import {
               class="m-list-fill"
               [style.display]="state.librarySegment() === 'tracks' ? 'flex' : 'none'"
             >
-              <div class="m-quick-bar" [style.borderBottomColor]="state.borderColor()">
+              <div
+                class="m-quick-bar"
+                [style.backgroundColor]="state.surface0()"
+                [style.borderBottomColor]="state.borderColor()"
+              >
                 <span class="m-row-sub" [style.color]="state.secondaryText()">
                   {{ state.tracks().length }} tracks · {{ state.formatTotalDuration(state.tracks()) }}
                 </span>
