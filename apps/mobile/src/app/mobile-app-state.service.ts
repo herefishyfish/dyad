@@ -129,6 +129,10 @@ export class MobileAppStateService {
 
   // Responsive layout geometry (in DIPs)
   readonly screenWidthDip = signal<number>(390);
+  readonly screenHeightDip = signal<number>(840);
+  readonly listViewportHeightDip = computed<number>(() =>
+    Math.max(360, this.screenHeightDip() - 250)
+  );
 
   readonly albumCardWidth = computed<number>(() => {
     const horizontalPad = 24;
@@ -825,6 +829,10 @@ export class MobileAppStateService {
       const w = Screen?.mainScreen?.widthDIPs;
       if (typeof w === 'number' && Number.isFinite(w) && w > 0) {
         this.screenWidthDip.set(Math.round(w));
+      }
+      const h = Screen?.mainScreen?.heightDIPs;
+      if (typeof h === 'number' && Number.isFinite(h) && h > 0) {
+        this.screenHeightDip.set(Math.round(h));
       }
     } catch {
       // Ignore outside native runtime

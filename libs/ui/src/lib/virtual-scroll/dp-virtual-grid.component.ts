@@ -54,14 +54,14 @@ export interface DpVirtualGridRow<T> {
           <div class="dp-virtual-spacer" [style.height.px]="range().topSpacer"></div>
         }
 
-        @for (row of visibleRows(); track row.rowIndex) {
+        @for (row of visibleRows(); track $index) {
           <div
             class="dp-virtual-grid-row"
             [style.height.px]="itemHeightSignal()"
             [style.marginBottom.px]="gapSignal()"
             [style.gap.px]="gapSignal()"
           >
-            @for (cell of row.cells; track cell.trackKey) {
+            @for (cell of row.cells; track $index) {
               <div
                 class="dp-virtual-grid-cell"
                 [style.width.px]="itemWidthSignal()"
@@ -316,16 +316,26 @@ export class DpVirtualGridComponent<T = unknown> implements AfterViewInit {
     const height = host.clientHeight || rect.height;
     let changed = false;
 
-    if (width > 0 && width !== this.viewportWidthSignal()) {
+    if (width > 0 && Math.abs(width - this.viewportWidthSignal()) > 4) {
       this.viewportWidthSignal.set(width);
       changed = true;
     }
-    if (height > 0 && height !== this.viewportHeightSignal()) {
+    if (height > 0 && Math.abs(height - this.viewportHeightSignal()) > 4) {
       this.viewportHeightSignal.set(height);
       changed = true;
     }
     if (changed) {
-      this.visibleRangeChange.emit(this.range());
+      const currentRange = this.range();
+      const rangeChanged =
+        currentRange.startRow !== this.lastStartRow ||
+        currentRange.endRow !== this.lastEndRow ||
+        currentRange.columns !== this.lastColumns;
+      this.lastStartRow = currentRange.startRow;
+      this.lastEndRow = currentRange.endRow;
+      this.lastColumns = currentRange.columns;
+      if (rangeChanged && this.visibleRangeChange.observed) {
+        this.visibleRangeChange.emit(currentRange);
+      }
     }
   }
 }

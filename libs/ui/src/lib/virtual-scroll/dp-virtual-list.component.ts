@@ -55,7 +55,7 @@ export interface DpVirtualListEntry<T> {
           <div class="dp-virtual-spacer" [style.height.px]="range().topSpacer"></div>
         }
 
-        @for (entry of visibleEntries(); track entry.trackKey) {
+        @for (entry of visibleEntries(); track $index) {
           <div class="dp-virtual-row" [style.height.px]="itemHeightSignal()">
             @if (itemTemplate) {
               <ng-container
@@ -250,12 +250,15 @@ export class DpVirtualListComponent<T = unknown> implements AfterViewInit {
       return;
     }
     const height = host.clientHeight || measureElementRect(host).height;
-    if (height > 0 && height !== this.viewportHeightSignal()) {
+    if (height > 0 && Math.abs(height - this.viewportHeightSignal()) > 4) {
       this.viewportHeightSignal.set(height);
       const currentRange = this.range();
+      const rangeChanged =
+        currentRange.startIndex !== this.lastRangeStart ||
+        currentRange.endIndex !== this.lastRangeEnd;
       this.lastRangeStart = currentRange.startIndex;
       this.lastRangeEnd = currentRange.endIndex;
-      if (this.visibleRangeChange.observed) {
+      if (rangeChanged && this.visibleRangeChange.observed) {
         this.visibleRangeChange.emit(currentRange);
       }
     }

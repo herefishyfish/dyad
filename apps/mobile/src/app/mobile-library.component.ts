@@ -213,6 +213,9 @@ import {
                 [itemWidth]="state.albumCardWidth()"
                 [itemHeight]="state.albumCardHeight()"
                 [gap]="12"
+                [overscanRows]="2"
+                [viewportWidth]="state.screenWidthDip() - 24"
+                [viewportHeight]="state.listViewportHeightDip()"
                 [trackBy]="trackByAlbumKey"
                 (scrolled)="onListScrolled($event)"
               >
@@ -254,6 +257,8 @@ import {
               <dp-virtual-list
                 [items]="state.artists()"
                 [itemHeight]="64"
+                [overscan]="3"
+                [viewportHeight]="state.listViewportHeightDip()"
                 [trackBy]="trackByArtistName"
                 (scrolled)="onListScrolled($event)"
               >
@@ -301,6 +306,8 @@ import {
                 <dp-virtual-list
                   [items]="state.tracks()"
                   [itemHeight]="62"
+                  [overscan]="3"
+                  [viewportHeight]="state.listViewportHeightDip()"
                   [trackBy]="trackByPath"
                   (scrolled)="onListScrolled($event)"
                 >
@@ -350,6 +357,8 @@ import {
               <dp-virtual-list
                 [items]="state.genres()"
                 [itemHeight]="60"
+                [overscan]="3"
+                [viewportHeight]="state.listViewportHeightDip()"
                 [trackBy]="trackByGenreName"
                 (scrolled)="onListScrolled($event)"
               >
