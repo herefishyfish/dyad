@@ -276,6 +276,26 @@ export class MobileSystemIntegrationAdapter implements ISystemIntegration {
   }
 
   getSystemAccentColor(): string {
+    if (isAndroid) {
+      try {
+        const g = globalThis as unknown as {
+          android?: {
+            os?: { Build?: { VERSION?: { SDK_INT?: number } } };
+            R?: { color?: { system_accent1_500?: number } };
+          };
+        };
+        const sdkInt = Number(g.android?.os?.Build?.VERSION?.SDK_INT ?? 0);
+        const resId = g.android?.R?.color?.system_accent1_500;
+        const ctx = this.getAndroidContext() as { getColor?: (id: number) => number } | null;
+        if (sdkInt >= 31 && typeof resId === 'number' && ctx && typeof ctx.getColor === 'function') {
+          const argb = ctx.getColor(resId);
+          const rgbHex = ((argb & 0x00ffffff) >>> 0).toString(16).padStart(6, '0');
+          return `#${rgbHex}`;
+        }
+      } catch {
+        // Fallback to Dyad accent below
+      }
+    }
     return '#6366f1';
   }
 

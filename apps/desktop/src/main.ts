@@ -15,6 +15,49 @@ import { appConfig } from './app/app.config';
 
 bootstrapLinuxNativeHost();
 
+// Strictly opt-in console capture when DYAD_SELFTEST_OUT is set on Windows
+(() => {
+  try {
+    const g = globalThis as unknown as {
+      Dyad?: {
+        Native?: {
+          DyadDesktopShell?: {
+            Instance?: {
+              GetSelfTestOutputDir?: () => string;
+              AppendSelfTestConsoleLine?: (line: string) => void;
+            };
+          };
+        };
+      };
+    };
+    const shell = g.Dyad?.Native?.DyadDesktopShell?.Instance;
+    const outDir = shell?.GetSelfTestOutputDir?.()?.trim();
+    if (!outDir || !shell?.AppendSelfTestConsoleLine) return;
+    const formatArg = (a: unknown): string => {
+      if (typeof a === 'string') return a;
+      if (a instanceof Error) return a.stack || a.message;
+      try {
+        return JSON.stringify(a);
+      } catch {
+        return String(a);
+      }
+    };
+    for (const level of ['log', 'warn', 'error'] as const) {
+      const orig = console[level].bind(console);
+      console[level] = (...args: unknown[]) => {
+        try {
+          shell.AppendSelfTestConsoleLine?.(`[${level.toUpperCase()}] ${args.map(formatArg).join(' ')}`);
+        } catch {
+          // Ignore file logging errors
+        }
+        orig(...args);
+      };
+    }
+  } catch {
+    // Ignore outside Windows native host
+  }
+})();
+
 installMasonV2({
   angular: {
     registerElement,

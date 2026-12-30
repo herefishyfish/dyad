@@ -17,7 +17,7 @@ import { WebFileSystemAdapter } from './web-file-system.adapter';
 export class WebPlatformInfoAdapter implements IPlatformInfoAdapter {
   getRuntimeInfo(): PlatformRuntimeInfo {
     return {
-      platform: 'unknown',
+      platform: 'web',
       runtimeLabel: 'Web · Angular 21 + Web Audio',
       nativeBridgeReady: false,
     };

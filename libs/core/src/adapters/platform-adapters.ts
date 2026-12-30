@@ -9,7 +9,7 @@ import { AudioOutputDevice, WindowBounds } from '../models/domain.models';
  */
 
 export interface PlatformRuntimeInfo {
-  platform: 'windows' | 'linux' | 'macos' | 'android' | 'ios' | 'unknown';
+  platform: 'windows' | 'linux' | 'macos' | 'android' | 'ios' | 'web' | 'unknown';
   runtimeLabel: string;
   nativeBridgeReady: boolean;
 }

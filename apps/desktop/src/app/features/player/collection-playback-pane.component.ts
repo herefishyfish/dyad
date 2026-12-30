@@ -103,6 +103,8 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
         <div class="dp-cpp-left">
           <div
             class="dp-btn dp-cpp-cover"
+            role="button"
+            [attr.aria-label]="t('now-playing', 'Open Now Playing')"
             [class.dp-cpp-cover-square]="settingsState().showSquareImages"
             (tap)="onOpenNowPlaying()"
           >
@@ -142,6 +144,8 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
             <!-- Shuffle -->
             <div
               class="dp-btn dp-cpp-ctrl-btn"
+              role="button"
+              [attr.aria-label]="t('shuffle', 'Toggle shuffle')"
               [class.dp-cpp-ctrl-btn-active]="state().isShuffled"
               (tap)="onToggleShuffle()"
             >
@@ -153,7 +157,12 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
             </div>
 
             <!-- Previous -->
-            <div class="dp-btn dp-cpp-ctrl-btn" (tap)="onPrevious()">
+            <div
+              class="dp-btn dp-cpp-ctrl-btn"
+              role="button"
+              [attr.aria-label]="t('previous', 'Previous track')"
+              (tap)="onPrevious()"
+            >
               <dp-icon name="las la-step-backward" [size]="18" />
             </div>
 
@@ -161,6 +170,8 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
             <div
               #playBtn
               class="dp-btn dp-cpp-play-btn"
+              role="button"
+              [attr.aria-label]="isActivelyPlaying() ? t('pause', 'Pause') : t('play', 'Play')"
               [style.backgroundColor]="accentColor()"
               (tap)="onTogglePlayPause()"
             >
@@ -173,19 +184,31 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
             <!-- Optional Stop Button -->
             @if (settingsState().showStopButton) {
-              <div class="dp-btn dp-cpp-ctrl-btn" (tap)="onStop()">
+              <div
+                class="dp-btn dp-cpp-ctrl-btn"
+                role="button"
+                [attr.aria-label]="t('stop', 'Stop')"
+                (tap)="onStop()"
+              >
                 <dp-icon name="las la-stop" [size]="16" />
               </div>
             }
 
             <!-- Next -->
-            <div class="dp-btn dp-cpp-ctrl-btn" (tap)="onNext()">
+            <div
+              class="dp-btn dp-cpp-ctrl-btn"
+              role="button"
+              [attr.aria-label]="t('next', 'Next track')"
+              (tap)="onNext()"
+            >
               <dp-icon name="las la-step-forward" [size]="18" />
             </div>
 
             <!-- Loop Mode (None -> All -> One) -->
             <div
               class="dp-btn dp-cpp-ctrl-btn dp-cpp-loop-btn"
+              role="button"
+              [attr.aria-label]="t('loop', 'Cycle repeat mode')"
               [class.dp-cpp-ctrl-btn-active]="state().loopMode !== loopModeNone"
               (tap)="onToggleLoop()"
             >
@@ -213,6 +236,8 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
           <!-- Playback Speed Trigger -->
           <div
             class="dp-btn dp-cpp-speed-trigger"
+            role="button"
+            [attr.aria-label]="t('playback-speed', 'Playback speed')"
             [class.dp-cpp-ctrl-btn-active]="state().playbackSpeed !== 1 || speedPopoverOpen()"
             (tap)="toggleSpeedPopover()"
           >
@@ -224,7 +249,12 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
           <!-- Optional Highlights Button -->
           @if (showHighlightsButtonSignal()) {
-            <div class="dp-btn dp-cpp-ctrl-btn" (tap)="onOpenHighlights()">
+            <div
+              class="dp-btn dp-cpp-ctrl-btn"
+              role="button"
+              [attr.aria-label]="t('highlights', 'Highlights')"
+              (tap)="onOpenHighlights()"
+            >
               <dp-icon name="las la-chart-pie" [size]="17" />
             </div>
           }
@@ -232,6 +262,8 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
           <!-- Equalizer Button -->
           <div
             class="dp-btn dp-cpp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="t('equalizer', 'Equalizer')"
             [class.dp-cpp-ctrl-btn-active]="equalizerEnabled()"
             (tap)="onOpenEqualizer()"
           >
@@ -244,7 +276,12 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
           <!-- Volume Mute Toggle + Slider -->
           <div class="dp-cpp-volume-group">
-            <div class="dp-btn dp-cpp-ctrl-btn" (tap)="onToggleMute()">
+            <div
+              class="dp-btn dp-cpp-ctrl-btn"
+              role="button"
+              [attr.aria-label]="state().isMuted ? t('unmute', 'Unmute') : t('mute', 'Mute')"
+              (tap)="onToggleMute()"
+            >
               <dp-icon [name]="volumeIconName()" [size]="17" />
             </div>
             <div class="dp-cpp-volume-slider">
@@ -264,6 +301,8 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
           <!-- Playback Queue Drawer Toggle -->
           <div
             class="dp-btn dp-cpp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="t('playback-queue', 'Playback queue')"
             [class.dp-cpp-ctrl-btn-active]="queueDrawerOpen()"
             (tap)="onToggleQueueDrawer()"
           >
@@ -275,7 +314,12 @@ const SPEED_PRESETS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
           </div>
 
           <!-- Switch to Cover Player -->
-          <div class="dp-btn dp-cpp-ctrl-btn" (tap)="onSwitchToCoverPlayer()">
+          <div
+            class="dp-btn dp-cpp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="t('switch-player', 'Switch to Cover Player')"
+            (tap)="onSwitchToCoverPlayer()"
+          >
             <dp-icon name="las la-compress-arrows-alt" [size]="17" />
           </div>
         </div>
@@ -711,7 +755,7 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
   readonly translucentSignal = signal<boolean>(false);
 
   readonly showRemainingTime = signal<boolean>(false);
-  readonly speedPopoverOpen = signal<boolean>(false);
+  readonly speedPopoverOpen = computed<boolean>(() => this.playerActions.speedPopoverOpen());
   private readonly trackLoveSignal = signal<number>(0);
   private readonly smoothOffsetSeconds = signal<number>(0);
 
@@ -897,6 +941,7 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.stopSmoothTimer();
+    this.playerActions.closeSpeedPopover();
   }
 
   t(key: string, fallback: string): string {
@@ -954,11 +999,11 @@ export class CollectionPlaybackPaneComponent implements OnDestroy {
   }
 
   toggleSpeedPopover(): void {
-    this.speedPopoverOpen.update((v) => !v);
+    this.playerActions.toggleSpeedPopover();
   }
 
   closeSpeedPopover(): void {
-    this.speedPopoverOpen.set(false);
+    this.playerActions.closeSpeedPopover();
   }
 
   adjustSpeed(delta: number): void {

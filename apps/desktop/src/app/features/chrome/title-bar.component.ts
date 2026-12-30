@@ -32,6 +32,7 @@ import {
   getPointerClientPoint,
 } from '@dyad/ui';
 import { DyadDialogService } from '../dialogs/dyad-dialog.service';
+import { isWebPlatform } from './runtime-capabilities.util';
 import { DpWindowDragRegionDirective } from './window-drag-region.directive';
 
 /**
@@ -55,6 +56,7 @@ import { DpWindowDragRegionDirective } from './window-drag-region.directive';
         @if (showBackButtonSignal()) {
           <dp-icon-button
             icon="las la-arrow-left"
+            ariaLabel="Back"
             [size]="17"
             [buttonSize]="32"
             (pressed)="onBackPressed()"
@@ -91,6 +93,8 @@ import { DpWindowDragRegionDirective } from './window-drag-region.directive';
         @if (showSwitchPlayerSignal()) {
           <div
             class="dp-btn dp-titlebar-action-btn"
+            role="button"
+            aria-label="Switch to Cover Player"
             (tap)="switchToCoverPlayer()"
           >
             <dp-icon name="las la-compress-arrows-alt" [size]="15" />
@@ -100,7 +104,9 @@ import { DpWindowDragRegionDirective } from './window-drag-region.directive';
         @if (showMainMenuSignal()) {
           <div
             class="dp-btn dp-titlebar-action-btn"
-            (pointerup)="openMainMenu($event)"
+            role="button"
+            aria-label="Open main menu"
+            (tap)="openMainMenu($event)"
           >
             <dp-icon name="las la-bars" [size]="17" />
           </div>
@@ -255,14 +261,18 @@ export class TitleBarComponent implements OnDestroy {
         icon: 'las la-compress-arrows-alt',
         action: () => this.switchToCoverPlayer(),
       },
-      { id: 'div-2', divider: true },
-      {
-        id: 'exit',
-        label: this.translator.get('exit') || 'Exit',
-        icon: 'las la-times',
-        danger: true,
-        action: () => this.desktopWindow?.close(),
-      },
+      ...(isWebPlatform(this.desktopWindow)
+        ? []
+        : [
+            { id: 'div-2', divider: true } as DpContextMenuItem,
+            {
+              id: 'exit',
+              label: this.translator.get('exit') || 'Exit',
+              icon: 'las la-times',
+              danger: true,
+              action: () => this.desktopWindow?.close(),
+            } as DpContextMenuItem,
+          ]),
     ];
 
     this.contextMenu.open({

@@ -873,4 +873,77 @@ describe('bootstrapLinuxMasonV2() (libns_mason_v2_gtk4.so FFI -> globalThis.__ns
     expect(globalAny.__nsMasonLinux?.createNode(0xa0)).toBe(7);
     expect(globalAny.__nsMasonLinux?.getScrollOffset?.(7)).toEqual({ x: 4, y: 88 });
   });
+
+  it('bootstrapLinuxNativeHost() wires beginDragMove, setDragRectanglesJson, and native keyShortcut/mediaSeekRequested events', () => {
+    let nativeEventCb: ((name: string, payload: string, ud: unknown) => void) | null = null;
+    const fns = {
+      dyad_linux_init: vi.fn(() => 0),
+      dyad_linux_is_core_loaded: vi.fn(() => true),
+      dyad_linux_core_version: vi.fn(() => '0.1.0'),
+      dyad_linux_runtime_summary: vi.fn(() => 'GTK 4.14 · @nativescript/linux (x86_64)'),
+      dyad_linux_set_event_callback: vi.fn((cb: typeof nativeEventCb) => {
+        nativeEventCb = cb;
+      }),
+      dyad_linux_window_attach: vi.fn(() => true),
+      dyad_linux_window_set_titlebar_mode: vi.fn(),
+      dyad_linux_window_set_drag_rectangles_json: vi.fn(),
+      dyad_linux_window_begin_drag_move: vi.fn(),
+      dyad_linux_window_is_maximized: vi.fn(() => false),
+      dyad_linux_window_is_fullscreen: vi.fn(() => false),
+      dyad_linux_window_get_bounds_json: vi.fn(() =>
+        JSON.stringify({ x: 0, y: 0, width: 1000, height: 650, isMaximized: false })
+      ),
+    };
+    Object.assign(globalAny, fns);
+
+    try {
+      expect(bootstrapLinuxNativeHost()).toBe(true);
+      const host = globalAny.DyadLinuxNative as DyadLinuxNativeHost;
+      expect(host).toBeDefined();
+
+      const win = new LinuxDesktopWindowAdapter();
+      win.setUseSystemTitleBar(false);
+      expect(fns.dyad_linux_window_set_titlebar_mode).toHaveBeenCalledWith(false);
+
+      const dragRects = [{ x: 0, y: 0, width: 820, height: 40 }];
+      const passthroughRects = [{ x: 120, y: 6, width: 260, height: 28 }];
+      win.setDragRegions(dragRects, passthroughRects);
+      expect(fns.dyad_linux_window_set_drag_rectangles_json).toHaveBeenCalledWith(
+        JSON.stringify(dragRects),
+        JSON.stringify(passthroughRects)
+      );
+
+      win.setDragRegions(dragRects);
+      expect(fns.dyad_linux_window_set_drag_rectangles_json).toHaveBeenLastCalledWith(
+        JSON.stringify(dragRects),
+        null
+      );
+
+      win.beginDragMove();
+      expect(fns.dyad_linux_window_begin_drag_move).toHaveBeenCalledTimes(1);
+
+      // Verify native keyShortcut & mediaSeekRequested callback dispatch
+      const receivedShortcuts: string[] = [];
+      const receivedSeeks: unknown[] = [];
+      const sys = new LinuxSystemIntegrationAdapter();
+      const sub = sys.keyboardShortcut$.subscribe((s) => receivedShortcuts.push(s));
+      host.shell!.addListener('mediaSeekRequested', (p) => receivedSeeks.push(p));
+
+      expect(nativeEventCb).toBeTypeOf('function');
+      nativeEventCb!('keyShortcut', 'Ctrl+KeyF', null);
+      nativeEventCb!('keyShortcut', 'Space', null);
+      nativeEventCb!('mediaSeekRequested', '42.500', null);
+
+      expect(receivedShortcuts).toEqual(['Ctrl+KeyF', 'Space']);
+      expect(receivedSeeks).toEqual(['42.500']);
+
+      sub.unsubscribe();
+      sys.dispose();
+      win.dispose();
+    } finally {
+      for (const key of Object.keys(fns)) {
+        delete globalAny[key];
+      }
+    }
+  });
 });

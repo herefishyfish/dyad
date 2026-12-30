@@ -23,6 +23,8 @@ import { MasonPointerEventLike, isSecondaryMouseButton } from '../utils/mason-he
   template: `
     <div
       class="dp-btn dp-icon-btn"
+      role="button"
+      [attr.aria-label]="ariaLabelSignal() || null"
       [class.dp-icon-btn-active]="activeSignal()"
       [class.dp-btn-disabled]="disabledSignal()"
       [style.width.px]="buttonSizeSignal()"
@@ -46,6 +48,12 @@ export class DpIconButtonComponent {
   readonly activeSignal = signal<boolean>(false);
   readonly disabledSignal = signal<boolean>(false);
   readonly colorSignal = signal<string>('');
+  readonly ariaLabelSignal = signal<string>('');
+
+  @Input()
+  set ariaLabel(value: string) {
+    this.ariaLabelSignal.set(value ?? '');
+  }
 
   @Input()
   set icon(value: string) {

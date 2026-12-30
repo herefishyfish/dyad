@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   Inject,
+  Injector,
   NO_ERRORS_SCHEMA,
   OnDestroy,
   OnInit,
@@ -60,6 +61,7 @@ import { CollectionPageComponent } from './features/collection/collection-page.c
 import { DyadDialogService } from './features/dialogs';
 import { PlaybackQueueDrawerComponent, PlayerActionsService } from './features/player';
 import { WindowChromeRegionsService } from './features/chrome';
+import { maybeStartWindowsSelfTest } from './features/chrome/windows-selftest.runner';
 
 type AttachableDesktopWindow = IDesktopWindow & {
   attach(nativeEl: unknown, hostWindow?: unknown): boolean;
@@ -224,6 +226,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private readonly trackRepository = inject(TrackRepository, { optional: true });
   private readonly albumArtworkRepository = inject(AlbumArtworkRepository, { optional: true });
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
   private readonly chromeRegions = inject(WindowChromeRegionsService);
 
   private readonly subs = new Subscription();
@@ -376,6 +379,7 @@ export class AppComponent implements OnInit, OnDestroy {
           this.applyInitialWindowPreferences(win);
           this.chromeRegions.forceSync();
           this.logger?.info('Attached native desktop shell to visible host window.', 'AppComponent', 'onRootLoaded');
+          maybeStartWindowsSelfTest(this.injector);
         }
         return ok;
       } catch (err) {
@@ -693,6 +697,8 @@ export class AppComponent implements OnInit, OnDestroy {
         this.contextMenuService.close();
       } else if (this.modalService.hasOpenModal()) {
         this.modalService.closeTop();
+      } else if (this.playerActions.speedPopoverOpen()) {
+        this.playerActions.closeSpeedPopover();
       } else if (this.playerActions.queueDrawerOpen()) {
         this.playerActions.closeQueueDrawer();
       }

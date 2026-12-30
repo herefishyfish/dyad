@@ -9,7 +9,9 @@ import {
 } from '@angular/core';
 import {
   APP_INFO,
+  DYAD_DESKTOP_WINDOW,
   DYAD_SYSTEM_INTEGRATION,
+  IDesktopWindow,
   ISystemIntegration,
   UpdateService,
 } from '@dyad/core';
@@ -18,6 +20,7 @@ import {
   DpIconTextButtonComponent,
   DpTransparentButtonComponent,
 } from '@dyad/ui';
+import { isWebPlatform } from '../chrome/runtime-capabilities.util';
 import { DyadDialogService } from '../dialogs/dyad-dialog.service';
 
 @Component({
@@ -41,13 +44,15 @@ import { DyadDialogService } from '../dialogs/dyad-dialog.service';
             </div>
 
             <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
-              <dp-accent-button (pressed)="checkForUpdatesAsync()">
-                {{ checkingUpdate() ? 'Checking...' : 'Check for updates' }}
-              </dp-accent-button>
+              @if (!isWeb) {
+                <dp-accent-button (pressed)="checkForUpdatesAsync()">
+                  {{ checkingUpdate() ? 'Checking...' : 'Check for updates' }}
+                </dp-accent-button>
+              }
               <dp-transparent-button (pressed)="dialogs.showLicenseDialogAsync()">View License ({{ appInfo.license }})</dp-transparent-button>
             </div>
 
-            @if (updateStatus()) {
+            @if (!isWeb && updateStatus()) {
               <span class="dp-type-body-sm dp-text-accent">{{ updateStatus() }}</span>
             }
           </div>
@@ -74,10 +79,13 @@ export class AboutComponent {
   readonly checkingUpdate = signal<boolean>(false);
   readonly updateStatus = signal<string>('');
   readonly brandLogoSrc: string;
+  readonly isWeb: boolean;
 
   constructor(
     @Optional() @Inject(DYAD_SYSTEM_INTEGRATION) private readonly system?: ISystemIntegration,
+    @Optional() @Inject(DYAD_DESKTOP_WINDOW) desktopWindow?: IDesktopWindow,
   ) {
+    this.isWeb = isWebPlatform(desktopWindow);
     const base = this.system?.getBundledAssetsDirectory() ?? '/assets';
     const sep = base.includes('\\') ? '\\' : '/';
     this.brandLogoSrc = `${base.replace(/[\\/]+$/, '')}${sep}images${sep}icon.png`;

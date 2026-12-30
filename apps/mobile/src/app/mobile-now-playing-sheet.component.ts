@@ -676,7 +676,7 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
 
       if (this.panAxis === 'vertical') {
         const visuals = computeDismissDragVisuals(dy);
-        // Keep alpha = 1 on full-screen MasonKit overlay to avoid per-frame 8MB Canvas.saveLayer
+        // Keep alpha = 1 on full-screen Mason v2 overlay to avoid per-frame 8MB Canvas.saveLayer
         setNativeDragTransform(
           this.npOverlayRef(),
           0,

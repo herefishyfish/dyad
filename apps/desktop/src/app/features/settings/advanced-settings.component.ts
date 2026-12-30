@@ -11,10 +11,12 @@ import {
 import {
   AlbumArtworkRepository,
   DYAD_CONSTANTS,
+  DYAD_DESKTOP_WINDOW,
   DYAD_FILE_SYSTEM,
   DYAD_LOGGER,
   DYAD_SYSTEM_INTEGRATION,
   DopamineImporterService,
+  IDesktopWindow,
   IFileSystem,
   ILogger,
   ISystemIntegration,
@@ -24,6 +26,7 @@ import {
   TranslatorService,
 } from '@dyad/core';
 import { DpAccentButtonComponent, DpToggleSwitchComponent, DpTransparentButtonComponent } from '@dyad/ui';
+import { isWebPlatform } from '../chrome/runtime-capabilities.util';
 import { DyadDialogService } from '../dialogs/dyad-dialog.service';
 
 export interface SyncServerStatusSnapshot {
@@ -68,95 +71,97 @@ function getNativeSyncBridge(): NativeSyncServerBridge | undefined {
       <div class="dp-page-content">
         <div class="dp-page-column">
           <!-- Wi-Fi / Tailscale Library Sync Server -->
-          <div class="dp-section-card">
-            <div style="display: flex; flex-direction: row; align-items: center; gap: 10;">
-              <span class="dp-section-title">Wi-Fi / Tailscale Library Sync Server</span>
-              <div class="dp-status-pill" [class.dp-status-pill-active]="syncStatus().running">
-                <span class="dp-status-pill-text" [class.dp-status-pill-text-active]="syncStatus().running">
-                  {{
-                    !syncSupported()
-                      ? 'Unavailable'
-                      : syncStatus().running
-                        ? 'Running'
-                        : 'Stopped'
-                  }}
-                </span>
+          @if (!isWeb) {
+            <div class="dp-section-card">
+              <div style="display: flex; flex-direction: row; align-items: center; gap: 10;">
+                <span class="dp-section-title">Wi-Fi / Tailscale Library Sync Server</span>
+                <div class="dp-status-pill" [class.dp-status-pill-active]="syncStatus().running">
+                  <span class="dp-status-pill-text" [class.dp-status-pill-text-active]="syncStatus().running">
+                    {{
+                      !syncSupported()
+                        ? 'Unavailable'
+                        : syncStatus().running
+                          ? 'Running'
+                          : 'Stopped'
+                    }}
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <span class="dp-section-subtitle">
-              Serve your local library read-only over LAN Wi-Fi or Tailscale so Dyad Mobile can stream lossless audio and sync albums (your database and music files are never modified).
-            </span>
+              <span class="dp-section-subtitle">
+                Serve your local library read-only over LAN Wi-Fi or Tailscale so Dyad Mobile can stream lossless audio and sync albums (your database and music files are never modified).
+              </span>
 
-            <dp-toggle-switch
-              label="Enable library sync & streaming server"
-              [checked]="syncStatus().running"
-              [thick]="settings.settings().useThickSliders"
-              (checkedChange)="toggleSyncServer($event)"
-            />
+              <dp-toggle-switch
+                label="Enable library sync & streaming server"
+                [checked]="syncStatus().running"
+                [thick]="settings.settings().useThickSliders"
+                (checkedChange)="toggleSyncServer($event)"
+              />
 
-            <div style="display: flex; flex-direction: row; gap: 10;">
-              <div style="display: flex; flex-direction: column; gap: 5; width: 140;">
-                <span class="dp-section-subtitle">Port</span>
-                <input
-                  type="text"
-                  class="dp-field-input"
-                  [value]="syncPortInput()"
-                  (input)="onSyncPortInput($event)"
-                />
+              <div style="display: flex; flex-direction: row; gap: 10;">
+                <div style="display: flex; flex-direction: column; gap: 5; width: 140;">
+                  <span class="dp-section-subtitle">Port</span>
+                  <input
+                    type="text"
+                    class="dp-field-input"
+                    [value]="syncPortInput()"
+                    (input)="onSyncPortInput($event)"
+                  />
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 5; flex-grow: 1;">
+                  <span class="dp-section-subtitle">Optional PIN (leave empty for open LAN access)</span>
+                  <input
+                    type="password"
+                    class="dp-field-input"
+                    [value]="syncPinInput()"
+                    (input)="onSyncPinInput($event)"
+                  />
+                </div>
               </div>
-              <div style="display: flex; flex-direction: column; gap: 5; flex-grow: 1;">
-                <span class="dp-section-subtitle">Optional PIN (leave empty for open LAN access)</span>
-                <input
-                  type="password"
-                  class="dp-field-input"
-                  [value]="syncPinInput()"
-                  (input)="onSyncPinInput($event)"
-                />
-              </div>
-            </div>
 
-            <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
-              @if (syncStatus().running) {
-                <dp-accent-button (pressed)="restartSyncServer()">Apply &amp; Restart</dp-accent-button>
-                <dp-transparent-button (pressed)="refreshSyncStatus()">Refresh URLs</dp-transparent-button>
-              } @else {
-                <dp-accent-button [disabled]="!syncSupported()" (pressed)="startSyncServer()">Start Server</dp-accent-button>
+              <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
+                @if (syncStatus().running) {
+                  <dp-accent-button (pressed)="restartSyncServer()">Apply &amp; Restart</dp-accent-button>
+                  <dp-transparent-button (pressed)="refreshSyncStatus()">Refresh URLs</dp-transparent-button>
+                } @else {
+                  <dp-accent-button [disabled]="!syncSupported()" (pressed)="startSyncServer()">Start Server</dp-accent-button>
+                }
+              </div>
+
+              @if (syncStatus().running && syncStatus().urls.length > 0) {
+                <div class="dp-row-card" style="flex-direction: column; align-items: flex-start; gap: 6;">
+                  <span style="font-size: 12; font-weight: 600; color: var(--dp-text-primary);">
+                    Connect Dyad Mobile to {{ syncStatus().requiresPin ? '(PIN required)' : '(No PIN)' }}:
+                  </span>
+                  @for (url of syncStatus().urls; track url) {
+                    <span style="font-size: 13; color: var(--theme-accent-color);">{{ url }}</span>
+                  }
+                </div>
+              }
+
+              @if (syncMessage()) {
+                <span class="dp-section-subtitle">{{ syncMessage() }}</span>
               }
             </div>
 
-            @if (syncStatus().running && syncStatus().urls.length > 0) {
-              <div class="dp-row-card" style="flex-direction: column; align-items: flex-start; gap: 6;">
-                <span style="font-size: 12; font-weight: 600; color: var(--dp-text-primary);">
-                  Connect Dyad Mobile to {{ syncStatus().requiresPin ? '(PIN required)' : '(No PIN)' }}:
-                </span>
-                @for (url of syncStatus().urls; track url) {
-                  <span style="font-size: 13; color: var(--theme-accent-color);">{{ url }}</span>
-                }
-              </div>
-            }
-
-            @if (syncMessage()) {
-              <span class="dp-section-subtitle">{{ syncMessage() }}</span>
-            }
-          </div>
-
-          <!-- Updates -->
-          <div class="dp-section-card">
-            <span class="dp-section-title">Updates</span>
-            <dp-toggle-switch
-              label="Check for updates automatically"
-              [checked]="settings.settings().checkForUpdates"
-              [thick]="settings.settings().useThickSliders"
-              (checkedChange)="settings.set('checkForUpdates', $event)"
-            />
-            <dp-toggle-switch
-              label="Also check for pre-releases"
-              [checked]="settings.settings().checkForUpdatesIncludesPreReleases"
-              [thick]="settings.settings().useThickSliders"
-              (checkedChange)="settings.set('checkForUpdatesIncludesPreReleases', $event)"
-            />
-          </div>
+            <!-- Updates -->
+            <div class="dp-section-card">
+              <span class="dp-section-title">Updates</span>
+              <dp-toggle-switch
+                label="Check for updates automatically"
+                [checked]="settings.settings().checkForUpdates"
+                [thick]="settings.settings().useThickSliders"
+                (checkedChange)="settings.set('checkForUpdates', $event)"
+              />
+              <dp-toggle-switch
+                label="Also check for pre-releases"
+                [checked]="settings.settings().checkForUpdatesIncludesPreReleases"
+                [thick]="settings.settings().useThickSliders"
+                (checkedChange)="settings.set('checkForUpdatesIncludesPreReleases', $event)"
+              />
+            </div>
+          }
 
           <!-- Library Migration -->
           <div class="dp-section-card">
@@ -173,9 +178,11 @@ function getNativeSyncBridge(): NativeSyncServerBridge | undefined {
 
           <!-- Diagnostics & Cache -->
           <div class="dp-section-card">
-            <span class="dp-section-title">Logs & Cache</span>
+            <span class="dp-section-title">{{ isWeb ? 'Cache & Reset' : 'Logs & Cache' }}</span>
             <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
-              <dp-transparent-button (pressed)="openLogFile()">Open log file</dp-transparent-button>
+              @if (!isWeb) {
+                <dp-transparent-button (pressed)="openLogFile()">Open log file</dp-transparent-button>
+              }
               <dp-transparent-button (pressed)="clearCoverArtCacheAsync()">Clear cover art cache</dp-transparent-button>
               <dp-transparent-button (pressed)="resetSettingsAsync()">Reset settings to defaults</dp-transparent-button>
             </div>
@@ -210,12 +217,16 @@ export class AdvancedSettingsComponent implements OnInit {
     requiresPin: false,
     urls: [],
   });
+  readonly isWeb: boolean;
 
   constructor(
     @Optional() @Inject(DYAD_LOGGER) private readonly logger?: ILogger,
     @Optional() @Inject(DYAD_FILE_SYSTEM) private readonly fs?: IFileSystem,
     @Optional() @Inject(DYAD_SYSTEM_INTEGRATION) private readonly system?: ISystemIntegration,
-  ) {}
+    @Optional() @Inject(DYAD_DESKTOP_WINDOW) desktopWindow?: IDesktopWindow,
+  ) {
+    this.isWeb = isWebPlatform(desktopWindow);
+  }
 
   ngOnInit(): void {
     this.refreshSyncStatus();

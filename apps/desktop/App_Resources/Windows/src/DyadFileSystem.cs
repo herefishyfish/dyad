@@ -24,6 +24,14 @@ namespace Dyad.Native
 
         public static string GetUserDataDir()
         {
+            string selfTestOut = Environment.GetEnvironmentVariable("DYAD_SELFTEST_OUT");
+            if (!string.IsNullOrWhiteSpace(selfTestOut))
+            {
+                string isolatedDir = Path.Combine(Path.GetFullPath(selfTestOut.Trim()), "_userdata");
+                Directory.CreateDirectory(isolatedDir);
+                return isolatedDir;
+            }
+
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             if (string.IsNullOrWhiteSpace(appData))
             {
@@ -37,6 +45,14 @@ namespace Dyad.Native
 
         public static string GetMusicDir()
         {
+            string selfTestOut = Environment.GetEnvironmentVariable("DYAD_SELFTEST_OUT");
+            if (!string.IsNullOrWhiteSpace(selfTestOut))
+            {
+                string isolatedMusic = Path.Combine(Path.GetFullPath(selfTestOut.Trim()), "_userdata", "Music");
+                Directory.CreateDirectory(isolatedMusic);
+                return isolatedMusic;
+            }
+
             string music = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
             if (string.IsNullOrWhiteSpace(music))
             {

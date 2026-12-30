@@ -96,6 +96,9 @@ const COLLECTION_TABS: readonly CollectionTabDefinition[] = [
           @for (tab of enabledTabs(); track tab.id) {
             <div
               class="dp-btn dp-collection-tab"
+              role="button"
+              [attr.aria-label]="tabLabel(tab)"
+              [attr.aria-pressed]="activeTabIndex() === tab.index"
               [class.dp-collection-tab-active]="activeTabIndex() === tab.index"
               (tap)="selectTab(tab.index)"
             >

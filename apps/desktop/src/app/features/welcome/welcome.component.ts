@@ -13,9 +13,11 @@ import { Router } from '@angular/router';
 import {
   APP_INFO,
   CollectionIndexer,
+  DYAD_DESKTOP_WINDOW,
   DYAD_SYSTEM_INTEGRATION,
   Folder,
   FolderRepository,
+  IDesktopWindow,
   ISystemIntegration,
   SettingsService,
   ThemeTokenService,
@@ -32,6 +34,7 @@ import {
   DpTransparentButtonComponent,
   animateDyadCrossfade,
 } from '@dyad/ui';
+import { isWebPlatform } from '../chrome/runtime-capabilities.util';
 import { TitleBarComponent } from '../chrome/title-bar.component';
 
 export type WelcomeStepId =
@@ -120,11 +123,13 @@ const WELCOME_STEPS: readonly WelcomeStepId[] = [
                   [checked]="settings.settings().useLightBackgroundTheme"
                   (checkedChange)="themes.setUseLightBackgroundTheme($event)"
                 />
-                <dp-toggle-switch
-                  label="Follow Windows theme"
-                  [checked]="settings.settings().followSystemTheme"
-                  (checkedChange)="themes.setFollowSystemTheme($event)"
-                />
+                @if (!isWeb) {
+                  <dp-toggle-switch
+                    label="Follow Windows theme"
+                    [checked]="settings.settings().followSystemTheme"
+                    (checkedChange)="themes.setFollowSystemTheme($event)"
+                  />
+                }
               </div>
               <scroll style="flex-grow: 1;">
                 <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10;">
@@ -154,7 +159,7 @@ const WELCOME_STEPS: readonly WelcomeStepId[] = [
               <span style="font-size: 13; color: var(--theme-secondary-text);">
                 Select folders containing your audio library (MP3, FLAC, M4A, OGG, Opus, WAV, AIFF, AAC, WMA).
               </span>
-              <div>
+              <div style="display: flex; flex-direction: row; align-items: center;">
                 <dp-icon-text-button icon="las la-plus" (pressed)="addFolderAsync()">Add folder...</dp-icon-text-button>
               </div>
               <scroll style="flex-grow: 1;">
@@ -180,11 +185,13 @@ const WELCOME_STEPS: readonly WelcomeStepId[] = [
             @case ('online') {
               <span style="font-size: 22; font-weight: 600; color: var(--theme-primary-text);">Online features</span>
               <div style="display: flex; flex-direction: column; gap: 10;">
-                <dp-toggle-switch
-                  label="Check for updates automatically"
-                  [checked]="settings.settings().checkForUpdates"
-                  (checkedChange)="settings.set('checkForUpdates', $event)"
-                />
+                @if (!isWeb) {
+                  <dp-toggle-switch
+                    label="Check for updates automatically"
+                    [checked]="settings.settings().checkForUpdates"
+                    (checkedChange)="settings.set('checkForUpdates', $event)"
+                  />
+                }
                 <dp-toggle-switch
                   label="Download lyrics online"
                   [checked]="settings.settings().downloadLyricsOnline"
@@ -195,11 +202,13 @@ const WELCOME_STEPS: readonly WelcomeStepId[] = [
                   [checked]="settings.settings().downloadArtistInformationFromLastFm"
                   (checkedChange)="settings.set('downloadArtistInformationFromLastFm', $event)"
                 />
-                <dp-toggle-switch
-                  label="Enable Discord Rich Presence"
-                  [checked]="settings.settings().enableDiscordRichPresence"
-                  (checkedChange)="settings.set('enableDiscordRichPresence', $event)"
-                />
+                @if (!isWeb) {
+                  <dp-toggle-switch
+                    label="Enable Discord Rich Presence"
+                    [checked]="settings.settings().enableDiscordRichPresence"
+                    (checkedChange)="settings.set('enableDiscordRichPresence', $event)"
+                  />
+                }
               </div>
             }
 
@@ -257,10 +266,13 @@ export class WelcomeComponent {
   readonly stepIndex = signal<number>(0);
   readonly folders = signal<Folder[]>(this.folderRepo?.getFolders() ?? []);
   readonly brandLogoSrc: string;
+  readonly isWeb: boolean;
 
   constructor(
     @Optional() @Inject(DYAD_SYSTEM_INTEGRATION) private readonly system?: ISystemIntegration,
+    @Optional() @Inject(DYAD_DESKTOP_WINDOW) desktopWindow?: IDesktopWindow,
   ) {
+    this.isWeb = isWebPlatform(desktopWindow);
     const base = this.system?.getBundledAssetsDirectory() ?? '/assets';
     const sep = base.includes('\\') ? '\\' : '/';
     this.brandLogoSrc = `${base.replace(/[\\/]+$/, '')}${sep}images${sep}icon.png`;

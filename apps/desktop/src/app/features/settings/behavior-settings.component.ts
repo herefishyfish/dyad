@@ -11,8 +11,10 @@ import {
 import {
   AudioOutputDevice,
   DYAD_AUDIO_ENGINE,
+  DYAD_DESKTOP_WINDOW,
   DYAD_SYSTEM_INTEGRATION,
   IAudioEngine,
+  IDesktopWindow,
   ISystemIntegration,
   SettingsService,
   TranslatorService,
@@ -22,6 +24,7 @@ import {
   DpToggleSwitchComponent,
   DpTransparentButtonComponent,
 } from '@dyad/ui';
+import { isWebPlatform } from '../chrome/runtime-capabilities.util';
 
 export type PlaybackTransitionModeOption = 'standard' | 'gapless' | 'crossfade';
 
@@ -39,7 +42,9 @@ export type PlaybackTransitionModeOption = 'standard' | 'gapless' | 'crossfade';
           <div class="dp-section-card">
             <div class="dp-section-header">
               <span class="dp-section-title">Language</span>
-              <dp-transparent-button (pressed)="openTranslationsFolder()">Open CustomTranslations folder</dp-transparent-button>
+              @if (!isWeb) {
+                <dp-transparent-button (pressed)="openTranslationsFolder()">Open CustomTranslations folder</dp-transparent-button>
+              }
             </div>
             <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 6;">
               @for (lang of translator.languages(); track lang.code) {
@@ -55,13 +60,15 @@ export type PlaybackTransitionModeOption = 'standard' | 'gapless' | 'crossfade';
           </div>
 
           <!-- System Tray -->
-          <div class="dp-section-card">
-            <span class="dp-section-title">Notification area (System Tray)</span>
-            <dp-toggle-switch label="Show Dyad icon in notification area" [checked]="settings.settings().showIconInNotificationArea" [thick]="settings.settings().useThickSliders" (checkedChange)="setShowTray($event)" />
-            <dp-toggle-switch label="Minimize to notification area" [checked]="settings.settings().minimizeToNotificationArea" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('minimizeToNotificationArea', $event)" />
-            <dp-toggle-switch label="Close to notification area" [checked]="settings.settings().closeToNotificationArea" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('closeToNotificationArea', $event)" />
-            <dp-toggle-switch label="Invert notification area icon color" [checked]="settings.settings().invertNotificationAreaIconColor" [thick]="settings.settings().useThickSliders" (checkedChange)="setInvertTrayIcon($event)" />
-          </div>
+          @if (!isWeb) {
+            <div class="dp-section-card">
+              <span class="dp-section-title">Notification area (System Tray)</span>
+              <dp-toggle-switch label="Show Dyad icon in notification area" [checked]="settings.settings().showIconInNotificationArea" [thick]="settings.settings().useThickSliders" (checkedChange)="setShowTray($event)" />
+              <dp-toggle-switch label="Minimize to notification area" [checked]="settings.settings().minimizeToNotificationArea" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('minimizeToNotificationArea', $event)" />
+              <dp-toggle-switch label="Close to notification area" [checked]="settings.settings().closeToNotificationArea" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('closeToNotificationArea', $event)" />
+              <dp-toggle-switch label="Invert notification area icon color" [checked]="settings.settings().invertNotificationAreaIconColor" [thick]="settings.settings().useThickSliders" (checkedChange)="setInvertTrayIcon($event)" />
+            </div>
+          }
 
           <!-- Playback & Audio Output -->
           <div class="dp-section-card">
@@ -196,10 +203,15 @@ export class BehaviorSettingsComponent implements OnInit {
     { id: 'crossfade', label: 'Crossfade' },
   ];
 
+  readonly isWeb: boolean;
+
   constructor(
     @Optional() @Inject(DYAD_AUDIO_ENGINE) private readonly audioEngine?: IAudioEngine,
     @Optional() @Inject(DYAD_SYSTEM_INTEGRATION) private readonly system?: ISystemIntegration,
-  ) {}
+    @Optional() @Inject(DYAD_DESKTOP_WINDOW) desktopWindow?: IDesktopWindow,
+  ) {
+    this.isWeb = isWebPlatform(desktopWindow);
+  }
 
   async ngOnInit(): Promise<void> {
     await this.refreshOutputDevicesAsync();

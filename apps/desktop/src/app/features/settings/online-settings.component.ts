@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, inject, signal } from '@angular/core';
-import { ScrobblingService, SettingsService } from '@dyad/core';
+import { ChangeDetectionStrategy, Component, Inject, NO_ERRORS_SCHEMA, Optional, inject, signal } from '@angular/core';
+import { DYAD_DESKTOP_WINDOW, IDesktopWindow, ScrobblingService, SettingsService } from '@dyad/core';
 import { DpAccentButtonComponent, DpToggleSwitchComponent, DpTransparentButtonComponent } from '@dyad/ui';
+import { isWebPlatform } from '../chrome/runtime-capabilities.util';
 
 @Component({
   selector: 'dp-online-settings',
@@ -92,13 +93,15 @@ import { DpAccentButtonComponent, DpToggleSwitchComponent, DpTransparentButtonCo
 
           <!-- Discord, Lyrics & Artist Information -->
           <div class="dp-section-card">
-            <span class="dp-section-title">Rich Presence, Lyrics & Artist Info</span>
-            <dp-toggle-switch
-              label="Enable Discord Rich Presence"
-              [checked]="settings.settings().enableDiscordRichPresence"
-              [thick]="settings.settings().useThickSliders"
-              (checkedChange)="settings.set('enableDiscordRichPresence', $event)"
-            />
+            <span class="dp-section-title">{{ isWeb ? 'Lyrics & Artist Info' : 'Rich Presence, Lyrics & Artist Info' }}</span>
+            @if (!isWeb) {
+              <dp-toggle-switch
+                label="Enable Discord Rich Presence"
+                [checked]="settings.settings().enableDiscordRichPresence"
+                [thick]="settings.settings().useThickSliders"
+                (checkedChange)="settings.set('enableDiscordRichPresence', $event)"
+              />
+            }
             <dp-toggle-switch
               label="Download lyrics online (LRCLIB / ChartLyrics)"
               [checked]="settings.settings().downloadLyricsOnline"
@@ -125,6 +128,11 @@ export class OnlineSettingsComponent {
   readonly lastFmStatus = signal<string>('');
   readonly validatingLb = signal<boolean>(false);
   readonly lbStatus = signal<string>('');
+  readonly isWeb: boolean;
+
+  constructor(@Optional() @Inject(DYAD_DESKTOP_WINDOW) desktopWindow?: IDesktopWindow) {
+    this.isWeb = isWebPlatform(desktopWindow);
+  }
 
   onInput(
     key: 'lastFmApiKey' | 'lastFmSharedSecret' | 'lastFmUsername' | 'lastFmPassword' | 'listenbrainzToken',

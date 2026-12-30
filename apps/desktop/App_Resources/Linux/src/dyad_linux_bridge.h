@@ -96,6 +96,11 @@ char* dyad_linux_image_extract_accent_color_bytes(const uint8_t* input_ptr, size
 /* GTK4 Window shell (GtkWindow* passed opaquely as void*) */
 bool  dyad_linux_window_attach(void* gtk_window);
 void  dyad_linux_window_set_titlebar_mode(bool use_system_titlebar);
+void  dyad_linux_window_set_drag_rectangles_json(
+    const char* drag_rects_json,
+    const char* passthrough_rects_json
+);
+void  dyad_linux_window_begin_drag_move(void);
 void  dyad_linux_window_minimize(void);
 bool  dyad_linux_window_is_maximized(void);
 bool  dyad_linux_window_is_fullscreen(void);

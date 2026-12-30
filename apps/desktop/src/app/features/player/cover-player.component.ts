@@ -17,6 +17,7 @@ import {
   FormatHelper,
   IAudioEngine,
   IDesktopWindow,
+  LoopMode,
   PlaybackService,
   SettingsService,
   TrackModel,
@@ -94,7 +95,7 @@ interface CoverQueueEntry {
             dpWindowDragRegion
             [dpDragHeaderHeight]="36"
             [dpDragHasMaximize]="false"
-            [dpDragRightReserve]="126"
+            [dpDragRightReserve]="96"
             [dpDragDisabled]="settingsState().miniPlayerLockPosition || activeSheet() !== 'none'"
           >
             @if (showHeaderOverlay()) {
@@ -107,19 +108,14 @@ interface CoverQueueEntry {
             }
           </div>
 
-          @if (showHeaderOverlay()) {
+          @if (showHeaderOverlay() && !settingsState().useSystemTitleBar) {
             <div class="dp-cp-header-actions">
-              <div class="dp-btn dp-cp-hc-btn" (tap)="onSwitchToFullPlayer()">
-                <dp-icon name="las la-expand-arrows-alt" [size]="14" color="#ffffff" />
-              </div>
-              @if (!settingsState().useSystemTitleBar) {
-                <dp-window-controls
-                  [showMaximize]="false"
-                  [highContrast]="true"
-                  (minimizeClick)="onMinimize()"
-                  (closeClick)="onClose()"
-                />
-              }
+              <dp-window-controls
+                [showMaximize]="false"
+                [highContrast]="true"
+                (minimizeClick)="onMinimize()"
+                (closeClick)="onClose()"
+              />
             </div>
           }
         </div>
@@ -177,6 +173,9 @@ interface CoverQueueEntry {
           <!-- Queue Sheet Trigger -->
           <div
             class="dp-btn dp-cp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="t('playback-queue', 'Playback queue')"
+            [attr.aria-pressed]="activeSheet() === 'queue'"
             [class.dp-cp-ctrl-btn-active]="activeSheet() === 'queue'"
             (tap)="toggleSheet('queue')"
           >
@@ -188,13 +187,20 @@ interface CoverQueueEntry {
           </div>
 
           <!-- Previous -->
-          <div class="dp-btn dp-cp-ctrl-btn" (tap)="onPrevious()">
+          <div
+            class="dp-btn dp-cp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="t('previous', 'Previous')"
+            (tap)="onPrevious()"
+          >
             <dp-icon name="las la-step-backward" [size]="17" />
           </div>
 
           <!-- Play / Pause Accent Circle -->
           <div
             class="dp-btn dp-cp-play-btn"
+            role="button"
+            [attr.aria-label]="isActivelyPlaying() ? t('pause', 'Pause') : t('play', 'Play')"
             [style.backgroundColor]="accentColor()"
             (tap)="onTogglePlayPause()"
           >
@@ -206,13 +212,21 @@ interface CoverQueueEntry {
           </div>
 
           <!-- Next -->
-          <div class="dp-btn dp-cp-ctrl-btn" (tap)="onNext()">
+          <div
+            class="dp-btn dp-cp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="t('next', 'Next')"
+            (tap)="onNext()"
+          >
             <dp-icon name="las la-step-forward" [size]="17" />
           </div>
 
           <!-- Volume Sheet Trigger -->
           <div
             class="dp-btn dp-cp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="t('volume', 'Volume')"
+            [attr.aria-pressed]="activeSheet() === 'volume'"
             [class.dp-cp-ctrl-btn-active]="activeSheet() === 'volume'"
             (tap)="toggleSheet('volume')"
           >
@@ -224,7 +238,12 @@ interface CoverQueueEntry {
           </div>
 
           <!-- Switch to Full Player -->
-          <div class="dp-btn dp-cp-ctrl-btn" (tap)="onSwitchToFullPlayer()">
+          <div
+            class="dp-btn dp-cp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="t('switch-player', 'Switch to full player')"
+            (tap)="onSwitchToFullPlayer()"
+          >
             <dp-icon name="las la-expand-arrows-alt" [size]="15" />
           </div>
         </div>
@@ -244,6 +263,9 @@ interface CoverQueueEntry {
             <div class="dp-cp-queue-actions">
               <div
                 class="dp-btn dp-cp-sheet-btn"
+                role="button"
+                [attr.aria-label]="t('shuffle', 'Shuffle')"
+                [attr.aria-pressed]="state().isShuffled"
                 [class.dp-cp-ctrl-btn-active]="state().isShuffled"
                 (tap)="onToggleShuffle()"
               >
@@ -253,7 +275,26 @@ interface CoverQueueEntry {
                   [color]="state().isShuffled ? accentColor() : ''"
                 />
               </div>
-              <div class="dp-btn dp-cp-sheet-btn" (tap)="onClearQueue()">
+              <div
+                class="dp-btn dp-cp-sheet-btn"
+                role="button"
+                [attr.aria-label]="t('loop', 'Repeat')"
+                [attr.aria-pressed]="state().loopMode !== loopModeNone"
+                [class.dp-cp-ctrl-btn-active]="state().loopMode !== loopModeNone"
+                (tap)="onToggleLoop()"
+              >
+                <dp-icon
+                  name="las la-redo-alt"
+                  [size]="14"
+                  [color]="state().loopMode !== loopModeNone ? accentColor() : ''"
+                />
+              </div>
+              <div
+                class="dp-btn dp-cp-sheet-btn"
+                role="button"
+                [attr.aria-label]="t('clear-queue', 'Clear queue')"
+                (tap)="onClearQueue()"
+              >
                 <dp-icon name="las la-trash" [size]="14" />
               </div>
             </div>
@@ -296,6 +337,8 @@ interface CoverQueueEntry {
                   </div>
                   <div
                     class="dp-btn dp-cp-q-remove"
+                    role="button"
+                    aria-label="Remove from queue"
                     (tap)="onRemoveQueueTrack($event, entry.track)"
                   >
                     <dp-icon name="las la-times" [size]="12" />
@@ -316,7 +359,12 @@ interface CoverQueueEntry {
         (openChange)="onSheetOpenChange('volume', $event)"
       >
         <div class="dp-cp-volume-sheet">
-          <div class="dp-btn dp-cp-ctrl-btn" (tap)="onToggleMute()">
+          <div
+            class="dp-btn dp-cp-ctrl-btn"
+            role="button"
+            [attr.aria-label]="state().isMuted ? t('unmute', 'Unmute') : t('mute', 'Mute')"
+            (tap)="onToggleMute()"
+          >
             <dp-icon [name]="volumeIconName()" [size]="18" />
           </div>
           <div class="dp-cp-volume-slider-wrap">
@@ -656,6 +704,7 @@ interface CoverQueueEntry {
   ],
 })
 export class CoverPlayerComponent {
+  readonly loopModeNone = LoopMode.None;
   readonly isHovered = signal<boolean>(false);
   readonly activeSheet = signal<'none' | 'queue' | 'volume'>('none');
 
@@ -859,6 +908,10 @@ export class CoverPlayerComponent {
 
   onToggleShuffle(): void {
     this.playbackService.toggleIsShuffled();
+  }
+
+  onToggleLoop(): void {
+    this.playbackService.toggleLoopMode();
   }
 
   onClearQueue(): void {

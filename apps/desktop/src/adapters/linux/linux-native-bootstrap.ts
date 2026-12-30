@@ -210,6 +210,11 @@ interface LinuxBridgeGlobals {
 
   dyad_linux_window_attach?: (gtkWindow: unknown) => boolean;
   dyad_linux_window_set_titlebar_mode?: (useSystemTitleBar: boolean) => void;
+  dyad_linux_window_set_drag_rectangles_json?: (
+    dragRectsJson: string,
+    passthroughRectsJson: string | null
+  ) => void;
+  dyad_linux_window_begin_drag_move?: () => void;
   dyad_linux_window_minimize?: () => void;
   dyad_linux_window_is_maximized?: () => boolean;
   dyad_linux_window_is_fullscreen?: () => boolean;
@@ -592,39 +597,47 @@ export function bootstrapLinuxNativeHost(): boolean {
     }
   };
 
-  if (
-    typeof g.dyad_linux_set_event_callback === 'function' &&
-    g.interop?.callback &&
-    g.interop.types
-  ) {
-    try {
-      const ptrType = g.interop.types['pointer'];
-      const voidType = g.interop.types['void'];
-      if (ptrType && voidType) {
-        cachedEventCallback = g.interop.callback(
-          (namePtr: unknown, payloadPtr: unknown) => {
-            const name =
-              typeof namePtr === 'string'
-                ? namePtr
-                : namePtr && g.interop?.stringFromCString
-                  ? g.interop.stringFromCString(namePtr)
-                  : '';
-            const payload =
-              typeof payloadPtr === 'string'
-                ? payloadPtr
-                : payloadPtr && g.interop?.stringFromCString
-                  ? g.interop.stringFromCString(payloadPtr)
-                  : '';
-            if (name) {
-              dispatchEvent(name, payload);
-            }
-          },
-          { returns: voidType, args: [ptrType, ptrType, ptrType] }
-        );
-        g.dyad_linux_set_event_callback(cachedEventCallback, null);
+  if (typeof g.dyad_linux_set_event_callback === 'function') {
+    if (g.interop?.callback && g.interop.types) {
+      try {
+        const ptrType = g.interop.types['pointer'];
+        const voidType = g.interop.types['void'];
+        if (ptrType && voidType) {
+          cachedEventCallback = g.interop.callback(
+            (namePtr: unknown, payloadPtr: unknown) => {
+              const name =
+                typeof namePtr === 'string'
+                  ? namePtr
+                  : namePtr && g.interop?.stringFromCString
+                    ? g.interop.stringFromCString(namePtr)
+                    : '';
+              const payload =
+                typeof payloadPtr === 'string'
+                  ? payloadPtr
+                  : payloadPtr && g.interop?.stringFromCString
+                    ? g.interop.stringFromCString(payloadPtr)
+                    : '';
+              if (name) {
+                dispatchEvent(name, payload);
+              }
+            },
+            { returns: voidType, args: [ptrType, ptrType, ptrType] }
+          );
+          g.dyad_linux_set_event_callback(cachedEventCallback, null);
+        }
+      } catch (err) {
+        console.warn('[DyadLinux] Failed wiring native event callback:', err);
       }
-    } catch (err) {
-      console.warn('[DyadLinux] Failed wiring native event callback:', err);
+    } else {
+      const directCb = (namePtr: unknown, payloadPtr: unknown) => {
+        const name = readCString(g, namePtr);
+        const payload = readCString(g, payloadPtr);
+        if (name) {
+          dispatchEvent(name, payload);
+        }
+      };
+      cachedEventCallback = directCb;
+      g.dyad_linux_set_event_callback(directCb, null);
     }
   }
 
@@ -932,8 +945,12 @@ export function bootstrapLinuxNativeHost(): boolean {
       return attached;
     },
     setTitleBarMode: (useSystemTitleBar) => void g.dyad_linux_window_set_titlebar_mode?.(useSystemTitleBar),
-    setDragRectanglesJson: () => {},
-    beginDragMove: () => {},
+    setDragRectanglesJson: (dragRectsJson, passthroughRectsJson = null) =>
+      void g.dyad_linux_window_set_drag_rectangles_json?.(
+        dragRectsJson ?? '[]',
+        passthroughRectsJson ?? null
+      ),
+    beginDragMove: () => void g.dyad_linux_window_begin_drag_move?.(),
     minimize: () => void g.dyad_linux_window_minimize?.(),
     isMaximized: () => Boolean(g.dyad_linux_window_is_maximized?.()),
     isFullScreen: () => Boolean(g.dyad_linux_window_is_fullscreen?.()),

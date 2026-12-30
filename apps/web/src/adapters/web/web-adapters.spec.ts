@@ -8,6 +8,7 @@ import {
   WebDatabaseAdapter,
   WebFileSystemAdapter,
   WebMetadataAdapter,
+  WebPlatformInfoAdapter,
   WebSettingsStoreAdapter,
 } from './index';
 
@@ -200,10 +201,15 @@ describe('apps/web platform adapters & DOM bridge', () => {
     expect(convertedIvy).toContain('z-index: 10');
     expect(convertedIvy).not.toContain('z-index: 10px');
 
-    const { transformCssText } = await import('../../../postcss-ns-to-web.cjs');
+    const { default: postcssNsToWeb, transformCssText } = await import('../../../postcss-ns-to-web.cjs');
+    const plugin = postcssNsToWeb();
+    expect(plugin.postcssPlugin).toBe('ns-mason-v2-web');
     const convertedBorderVar = transformCssText('.card { border-width: var(--dp-border-width); padding: 8 12; }');
     expect(convertedBorderVar).toContain('border-width: var(--dp-border-width)');
     expect(convertedBorderVar).toContain('border-style: solid');
     expect(convertedBorderVar).toContain('padding: 8px 12px');
+
+    const runtimeInfo = new WebPlatformInfoAdapter().getRuntimeInfo();
+    expect(runtimeInfo.platform).toBe('web');
   });
 });

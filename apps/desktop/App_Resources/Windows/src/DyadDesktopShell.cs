@@ -62,7 +62,19 @@ namespace Dyad.Native
         private const uint WM_RBUTTONUP = 0x0205;
         private const uint WM_CONTEXTMENU = 0x007B;
         private const uint WM_SIZE = 0x0005;
+        private const uint WM_MOUSEACTIVATE = 0x0021;
+        private const uint WM_WINDOWPOSCHANGING = 0x0046;
         private const int SIZE_MINIMIZED = 1;
+        private const int GWL_EXSTYLE = -20;
+        private const long WS_EX_NOACTIVATE = 0x08000000L;
+        private const int SW_SHOWNOACTIVATE = 4;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOZORDER = 0x0004;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+        private static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
+        private static readonly IntPtr MA_NOACTIVATE = new IntPtr(3);
 
         private const int TrayIconId = 100;
         private const int TrayMenuShowId = 2001;
@@ -74,10 +86,184 @@ namespace Dyad.Native
         private const int THBN_CLICKED = 0x1800;
 
         private static readonly UIntPtr SubclassId = new UIntPtr(0xD09A11E);
+        private static readonly UIntPtr SelfTestSubclassId = new UIntPtr(0xD09A5E1F);
+        private static SUBCLASSPROC _selfTestSubclassProc;
+        private static IntPtr _selfTestSubclassedHwnd = IntPtr.Zero;
 
         public static DyadDesktopShell Instance { get; } = new DyadDesktopShell();
 
         public static IntPtr CurrentHwnd => Instance._hwnd;
+
+        public static string SelfTestOutputDir =>
+            (Environment.GetEnvironmentVariable("DYAD_SELFTEST_OUT") ?? string.Empty).Trim();
+
+        public static bool IsSelfTestMode => !string.IsNullOrWhiteSpace(SelfTestOutputDir);
+
+        public string GetSelfTestOutputDir() => SelfTestOutputDir;
+
+        public static void PrepareSelfTestWindow(Window window)
+        {
+            if (!IsSelfTestMode || window == null)
+            {
+                return;
+            }
+
+            try
+            {
+                IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+                if (hwnd == IntPtr.Zero)
+                {
+                    return;
+                }
+
+                ApplyNoActivateStyle(hwnd);
+                if (_selfTestSubclassedHwnd != hwnd)
+                {
+                    _selfTestSubclassProc = SelfTestNoActivateSubclassProc;
+                    if (SetWindowSubclass(hwnd, _selfTestSubclassProc, SelfTestSubclassId, IntPtr.Zero))
+                    {
+                        _selfTestSubclassedHwnd = hwnd;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                DyadLogger.Warn($"PrepareSelfTestWindow failed: {ex.Message}", nameof(DyadDesktopShell));
+            }
+        }
+
+        public static void ShowSelfTestWindowNoActivate(Window window)
+        {
+            if (!IsSelfTestMode || window == null)
+            {
+                return;
+            }
+
+            try
+            {
+                PrepareSelfTestWindow(window);
+                IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+                if (hwnd == IntPtr.Zero)
+                {
+                    return;
+                }
+
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                SetWindowPos(
+                    hwnd,
+                    HWND_BOTTOM,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
+            catch (Exception ex)
+            {
+                DyadLogger.Warn($"ShowSelfTestWindowNoActivate failed: {ex.Message}", nameof(DyadDesktopShell));
+            }
+        }
+
+        private static void ApplyNoActivateStyle(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            IntPtr ex = GetWindowLongPtr64(hwnd, GWL_EXSTYLE);
+            long next = ex.ToInt64() | WS_EX_NOACTIVATE;
+            if (next != ex.ToInt64())
+            {
+                SetWindowLongPtr64(hwnd, GWL_EXSTYLE, new IntPtr(next));
+            }
+        }
+
+        private static IntPtr SelfTestNoActivateSubclassProc(
+            IntPtr hWnd,
+            uint uMsg,
+            IntPtr wParam,
+            IntPtr lParam,
+            UIntPtr uIdSubclass,
+            IntPtr dwRefData)
+        {
+            if (uMsg == WM_MOUSEACTIVATE)
+            {
+                return MA_NOACTIVATE;
+            }
+
+            if (uMsg == WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
+            {
+                var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+                wp.hwndInsertAfter = HWND_BOTTOM;
+                wp.flags = (wp.flags | SWP_NOACTIVATE) & ~SWP_NOZORDER;
+                Marshal.StructureToPtr(wp, lParam, false);
+            }
+
+            return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+        }
+
+        public void EnsureBackgroundNoActivate()
+        {
+            if (!IsSelfTestMode)
+            {
+                return;
+            }
+
+            if (_visibleWindow != null)
+            {
+                ShowSelfTestWindowNoActivate(_visibleWindow);
+            }
+            else if (_hwnd != IntPtr.Zero)
+            {
+                ApplyNoActivateStyle(_hwnd);
+                ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
+                SetWindowPos(_hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
+        }
+
+        public Task<string> CaptureSelfTestPngAsync(string pngPath)
+        {
+            return Task.Run(() => NativeScript.Experiment.MasonV2.NsMasonWinUIBackend.CaptureRootPng(pngPath));
+        }
+
+        public void AppendSelfTestConsoleLine(string line)
+        {
+            string outDir = SelfTestOutputDir;
+            if (string.IsNullOrWhiteSpace(outDir))
+            {
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(outDir);
+                File.AppendAllText(
+                    Path.Combine(outDir, "console.log"),
+                    $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}",
+                    Encoding.UTF8);
+            }
+            catch
+            {
+            }
+        }
+
+        public void ExitSelfTest(int exitCode = 0)
+        {
+            DyadLogger.Info($"Self-test exiting cleanly with code {exitCode}.", nameof(DyadDesktopShell));
+            try
+            {
+                ConfirmClose();
+            }
+            catch
+            {
+            }
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(800).ConfigureAwait(false);
+                Environment.Exit(exitCode);
+            });
+        }
 
         // Events raised off-blocking via ThreadPool so native callbacks never stall WinUI/Win32 threads.
         public event EventHandler<string> BoundsChanged;
@@ -216,6 +402,17 @@ namespace Dyad.Native
             }
 
             InstallSubclass();
+            if (IsSelfTestMode)
+            {
+                if (_visibleWindow != null)
+                {
+                    ShowSelfTestWindowNoActivate(_visibleWindow);
+                }
+                else
+                {
+                    EnsureBackgroundNoActivate();
+                }
+            }
             HookKeyboardAndDrop(fe);
             InitializeSmtc();
             InitializeTaskbarList();
@@ -405,6 +602,12 @@ namespace Dyad.Native
                 return;
             }
 
+            if (IsSelfTestMode)
+            {
+                EnsureBackgroundNoActivate();
+                return;
+            }
+
             ShowWindow(_hwnd, SW_RESTORE);
             if (_appWindow != null)
             {
@@ -547,7 +750,7 @@ namespace Dyad.Native
                     }
                     p.IsResizable = false;
                     p.IsMaximizable = false;
-                    p.IsAlwaysOnTop = alwaysOnTop;
+                    p.IsAlwaysOnTop = !IsSelfTestMode && alwaysOnTop;
                 }
 
                 int x = bounds?.X ?? int.MinValue;
@@ -576,7 +779,7 @@ namespace Dyad.Native
                 int height = Math.Max(FullMinHeightDip, bounds?.Height ?? FullDefaultHeightDip);
                 int x = bounds?.X ?? int.MinValue;
                 int y = bounds?.Y ?? int.MinValue;
-                ApplyClampedBounds(x, y, width, height, maximized: bounds?.IsMaximized ?? false);
+                ApplyClampedBounds(x, y, width, height, maximized: !IsSelfTestMode && (bounds?.IsMaximized ?? false));
             }
 
             ApplyNonClientRegions();
@@ -857,7 +1060,7 @@ namespace Dyad.Native
 
         public void SetTrayVisible(bool visible, string tooltip = "Dyad", bool useDarkIcon = false)
         {
-            if (_hwnd == IntPtr.Zero)
+            if (_hwnd == IntPtr.Zero || IsSelfTestMode)
             {
                 return;
             }
@@ -1249,7 +1452,7 @@ namespace Dyad.Native
         /// </summary>
         public bool InitializeSingleInstance()
         {
-            if (_singleInstanceInitialized)
+            if (IsSelfTestMode || _singleInstanceInitialized)
             {
                 return true;
             }
@@ -1684,6 +1887,18 @@ namespace Dyad.Native
         private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 
         [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWPOS
+        {
+            public IntPtr hwnd;
+            public IntPtr hwndInsertAfter;
+            public int x;
+            public int y;
+            public int cx;
+            public int cy;
+            public uint flags;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         private struct MINMAXINFO
         {
             public POINT ptReserved;
@@ -1778,6 +1993,16 @@ namespace Dyad.Native
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+        private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]

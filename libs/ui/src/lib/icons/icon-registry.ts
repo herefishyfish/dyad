@@ -40,7 +40,11 @@ function def(glyph: string, fontSet: DpIconFontSet, fallback: string): DpIconDef
  * Never relies on CSS `::before` pseudo-elements (unsupported in MasonKit Windows).
  */
 export const DP_ICON_REGISTRY: Readonly<Record<string, DpIconDefinition>> = {
-  // Font Awesome Solid / Regular (Rating & Love)
+  // Font Awesome Solid / Regular (Rating, Love & crisp horizontal Folders)
+  'far fa-folder': def('\uf07b', 'far', '📁'),
+  'fas fa-folder': def('\uf07b', 'fas', '📁'),
+  'far fa-folder-open': def('\uf07c', 'far', '📂'),
+  'fas fa-folder-open': def('\uf07c', 'fas', '📂'),
   'far fa-heart': def('\uf004', 'far', '♡'),
   'fas fa-heart': def('\uf004', 'fas', '♥'),
   'fas fa-heart-crack': def('\uf7a9', 'fas', '💔'),
@@ -52,8 +56,8 @@ export const DP_ICON_REGISTRY: Readonly<Record<string, DpIconDefinition>> = {
   'lab la-github': def('\uf09b', 'lab', '⌂'),
   'lab la-mastodon': def('\uf4f6', 'lab', 'M'),
 
-  // Line Awesome Regular
-  'lar la-folder': def('\uf07b', 'lar', '📁'),
+  // Line Awesome Regular (use FA Regular for horizontal folder outline; LA 1.3 folder is a vertical rectangle that resembles a tofu box at 14-16px)
+  'lar la-folder': def('\uf07b', 'far', '📁'),
   'lar la-heart': def('\uf004', 'lar', '♡'),
 
   // Line Awesome Solid (every icon scanned from upstream Dyad templates)
@@ -83,8 +87,8 @@ export const DP_ICON_REGISTRY: Readonly<Record<string, DpIconDefinition>> = {
   'las la-exclamation-triangle': def('\uf071', 'las', '⚠'),
   'las la-expand-arrows-alt': def('\uf31e', 'las', '⤢'),
   'las la-file-alt': def('\uf15c', 'las', '📄'),
-  'las la-folder': def('\uf07b', 'las', '📁'),
-  'las la-folder-open': def('\uf07c', 'las', '📂'),
+  'las la-folder': def('\uf07b', 'far', '📁'),
+  'las la-folder-open': def('\uf07c', 'far', '📂'),
   'las la-frown': def('\uf119', 'las', '☹'),
   'las la-globe': def('\uf0ac', 'las', '🌐'),
   'las la-guitar': def('\uf7a6', 'las', '🎸'),

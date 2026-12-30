@@ -503,6 +503,12 @@ input::placeholder {
   background-color: var(--dp-hover-bg, var(--theme-hovered-item-background));
 }
 
+.dp-web-shell dp-icon-text-button {
+  display: inline-flex;
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+
 .dp-web-shell .dp-icon-btn {
   border-radius: var(--dp-radius-sm, 6px);
 }
@@ -1062,40 +1068,61 @@ input::placeholder {
     scroll-snap-align: start;
   }
 
-  /* Bottom playback bar: clean mobile layout with zero collision */
+  /* Bottom playback bar: keep all right-side controls (1x, Highlights, EQ, Volume, Queue, Cover Player) cleanly visible at 768px */
   .dp-web-shell .dp-cpp-bar {
-    height: 68px;
-    padding: 0 12px;
-    gap: 10px;
+    height: auto;
+    min-height: 66px;
+    padding: 6px 12px;
+    gap: 8px;
   }
 
   .dp-web-shell .dp-cpp-left {
     flex-grow: 1;
-    flex-basis: auto;
-    min-width: 0;
-    gap: 10px;
+    flex-basis: 0;
+    min-width: 110px;
+    gap: 8px;
   }
 
   .dp-web-shell .dp-cpp-cover,
   .dp-web-shell .dp-cpp-cover-img {
-    width: 44px;
-    height: 44px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .dp-web-shell .dp-cpp-transport {
+    gap: 4px;
+  }
+
+  .dp-web-shell .dp-cpp-ctrl-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .dp-web-shell .dp-cpp-play-btn {
+    width: 36px;
+    height: 36px;
   }
 
   .dp-web-shell .dp-cpp-right {
     flex-grow: 0;
     flex-basis: auto;
-    gap: 4px;
+    flex-shrink: 0;
+    gap: 3px;
   }
 
-  .dp-web-shell .dp-cpp-speed-trigger,
+  .dp-web-shell .dp-cpp-speed-trigger {
+    display: flex;
+    height: 28px;
+    padding: 0 7px;
+  }
+
   .dp-web-shell .dp-cpp-volume-group {
-    display: none;
+    display: flex;
   }
 
-  /* Hide extra desktop-only right dock icons on mobile, keeping Queue button visible */
-  .dp-web-shell .dp-cpp-right > .dp-cpp-ctrl-btn:not(:nth-last-child(2)) {
-    display: none;
+  .dp-web-shell .dp-cpp-speed-popover {
+    right: 12px;
+    bottom: 78px;
   }
 
   /* Now Playing Showcase: vertical centered hero on mobile */
@@ -1183,13 +1210,24 @@ input::placeholder {
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 580px) {
   .dp-web-shell .dp-cpp-bar {
-    height: 62px;
-    padding: 0 10px;
-    gap: 8px;
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 10px;
+    row-gap: 6px;
+    column-gap: 8px;
   }
 
+  .dp-web-shell .dp-cpp-right {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 4px;
+    border-top: 1px solid var(--dp-border-subtle);
+  }
+}
+
+@media (max-width: 520px) {
   .dp-web-shell .dp-cpp-cover,
   .dp-web-shell .dp-cpp-cover-img {
     width: 40px;

@@ -25,6 +25,9 @@ export class PlayerActionsService {
   private readonly queueDrawerOpenSignal = signal<boolean>(false);
   readonly queueDrawerOpen = this.queueDrawerOpenSignal.asReadonly();
 
+  private readonly speedPopoverOpenSignal = signal<boolean>(false);
+  readonly speedPopoverOpen = this.speedPopoverOpenSignal.asReadonly();
+
   private readonly openEqualizerSubject = new Subject<void>();
   private readonly toggleQueueDrawerSubject = new Subject<boolean>();
   private readonly switchPlayerModeSubject = new Subject<PlayerType | undefined>();
@@ -74,6 +77,22 @@ export class PlayerActionsService {
 
   closeQueueDrawer(): void {
     this.setQueueDrawerOpen(false);
+  }
+
+  toggleSpeedPopover(): boolean {
+    const next = !this.speedPopoverOpenSignal();
+    this.speedPopoverOpenSignal.set(next);
+    return next;
+  }
+
+  closeSpeedPopover(): void {
+    if (this.speedPopoverOpenSignal()) {
+      this.speedPopoverOpenSignal.set(false);
+    }
+  }
+
+  setSpeedPopoverOpen(isOpen: boolean): void {
+    this.speedPopoverOpenSignal.set(Boolean(isOpen));
   }
 
   setQueueDrawerOpen(isOpen: boolean): void {

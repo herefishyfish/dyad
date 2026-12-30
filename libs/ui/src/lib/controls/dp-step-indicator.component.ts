@@ -18,10 +18,13 @@ import {
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="dp-step-indicator">
+    <div class="dp-step-indicator" role="group" aria-label="Onboarding steps">
       @for (step of steps(); track step) {
         <div
           class="dp-btn dp-step-dot"
+          role="button"
+          [attr.aria-label]="'Step ' + (step + 1) + ' of ' + totalSteps"
+          [attr.aria-current]="step === currentStepSignal() ? 'step' : null"
           [class.dp-step-dot-active]="step === currentStepSignal()"
           [class.dp-step-dot-completed]="step < currentStepSignal()"
           (tap)="onStepTap(step)"

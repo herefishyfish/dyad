@@ -214,7 +214,7 @@ export const COLLECTION_STYLES = `
   height: 32;
   margin-bottom: 8;
   padding-bottom: 4;
-  gap: 8;
+  gap: 4;
   border-bottom-width: 1;
   border-bottom-color: var(--dp-border-subtle);
 }
@@ -223,7 +223,7 @@ export const COLLECTION_STYLES = `
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 7;
+  gap: 5;
   min-width: 0;
 }
 
@@ -231,20 +231,22 @@ export const COLLECTION_STYLES = `
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 4;
+  gap: 2;
   flex-shrink: 0;
 }
 
 .dp-pane-count {
+  flex-shrink: 0;
   font-size: 12;
   font-weight: 700;
   color: var(--theme-accent-color);
-  padding: 2 7;
+  padding: 2 6;
   border-radius: 6;
   background-color: var(--dp-accent-subtle);
 }
 
 .dp-pane-title {
+  flex-shrink: 0;
   font-size: 13;
   font-weight: 600;
   color: var(--dp-text-primary);
@@ -254,9 +256,9 @@ export const COLLECTION_STYLES = `
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 4;
+  gap: 3;
   height: 26;
-  padding: 0 8;
+  padding: 0 5;
   border-radius: 6;
   border-width: 1;
   border-color: transparent;

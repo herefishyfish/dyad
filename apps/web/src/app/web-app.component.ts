@@ -309,6 +309,8 @@ export class WebAppComponent implements OnInit, OnDestroy {
             this.contextMenu.close();
           } else if (this.modalService.hasOpenModal()) {
             this.modalService.closeTop(undefined);
+          } else if (this.playerActions.speedPopoverOpen()) {
+            this.playerActions.closeSpeedPopover();
           } else if (this.playerActions.queueDrawerOpen()) {
             this.playerActions.setQueueDrawerOpen(false);
           }
@@ -322,12 +324,19 @@ export class WebAppComponent implements OnInit, OnDestroy {
           void this.indexer.indexCollectionAsync(false);
           return;
         }
-        if (shortcut === this.settings.get('skipBackwardShortcut')) {
-          void this.playback.skipBySecondsAsync(-5);
+        if (shortcut === this.settings.get('skipBackwardShortcut') && this.playback.isPlaying) {
+          void this.playback.skipBySecondsAsync(-10);
           return;
         }
-        if (shortcut === this.settings.get('skipForwardShortcut')) {
-          void this.playback.skipBySecondsAsync(5);
+        if (shortcut === this.settings.get('skipForwardShortcut') && this.playback.isPlaying) {
+          void this.playback.skipBySecondsAsync(10);
+          return;
+        }
+        const configuredSearch = this.settings.get('searchShortcut') || 'Ctrl+KeyF';
+        if (shortcut === configuredSearch) {
+          if (!this.router.url.startsWith('/collection')) {
+            void this.router.navigateByUrl('/collection');
+          }
         }
       })
     );

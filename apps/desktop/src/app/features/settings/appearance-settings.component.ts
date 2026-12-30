@@ -22,6 +22,7 @@ import {
   DpToggleSwitchComponent,
   DpTransparentButtonComponent,
 } from '@dyad/ui';
+import { isWebPlatform } from '../chrome/runtime-capabilities.util';
 
 @Component({
   selector: 'dp-appearance-settings',
@@ -38,11 +39,15 @@ import {
             <div class="dp-section-header">
               <div class="dp-section-heading-group">
                 <span class="dp-section-title">Theme</span>
-                <span class="dp-section-subtitle">Choose a color palette or follow your Windows theme and album art.</span>
+                <span class="dp-section-subtitle">
+                  {{ isWeb ? 'Choose a color palette or follow your album art.' : 'Choose a color palette or follow your Windows theme and album art.' }}
+                </span>
               </div>
               <div style="display: flex; flex-direction: row; gap: 8; flex-shrink: 0;">
                 <dp-transparent-button (pressed)="themes.refreshThemes()">Refresh themes</dp-transparent-button>
-                <dp-transparent-button (pressed)="openThemesFolder()">Open themes folder</dp-transparent-button>
+                @if (!isWeb) {
+                  <dp-transparent-button (pressed)="openThemesFolder()">Open themes folder</dp-transparent-button>
+                }
               </div>
             </div>
 
@@ -68,25 +73,29 @@ import {
 
             <div class="dp-divider"></div>
 
-            <dp-toggle-switch
-              label="Follow Windows dark/light theme"
-              [checked]="settings.settings().followSystemTheme"
-              [thick]="settings.settings().useThickSliders"
-              (checkedChange)="themes.setFollowSystemTheme($event)"
-            />
+            @if (!isWeb) {
+              <dp-toggle-switch
+                label="Follow Windows dark/light theme"
+                [checked]="settings.settings().followSystemTheme"
+                [thick]="settings.settings().useThickSliders"
+                (checkedChange)="themes.setFollowSystemTheme($event)"
+              />
+            }
             <dp-toggle-switch
               label="Use light background theme"
-              [disabled]="settings.settings().followSystemTheme"
+              [disabled]="!isWeb && settings.settings().followSystemTheme"
               [checked]="settings.settings().useLightBackgroundTheme"
               [thick]="settings.settings().useThickSliders"
               (checkedChange)="themes.setUseLightBackgroundTheme($event)"
             />
-            <dp-toggle-switch
-              label="Follow Windows accent color"
-              [checked]="settings.settings().followSystemColor"
-              [thick]="settings.settings().useThickSliders"
-              (checkedChange)="themes.setFollowSystemColor($event)"
-            />
+            @if (!isWeb) {
+              <dp-toggle-switch
+                label="Follow Windows accent color"
+                [checked]="settings.settings().followSystemColor"
+                [thick]="settings.settings().useThickSliders"
+                (checkedChange)="themes.setFollowSystemColor($event)"
+              />
+            }
             <dp-toggle-switch
               label="Follow album cover accent color"
               [checked]="settings.settings().followAlbumCoverColor"
@@ -97,7 +106,7 @@ import {
 
           <!-- Typography & Window -->
           <div class="dp-section-card">
-            <span class="dp-section-title">Titlebar & Font size</span>
+            <span class="dp-section-title">{{ isWeb ? 'Font size' : 'Titlebar & Font size' }}</span>
             <div style="display: flex; flex-direction: row; align-items: center; gap: 8;">
               <span class="dp-section-subtitle" style="margin-right: 4;">Font size:</span>
               @for (sz of fontSizes; track sz) {
@@ -114,12 +123,14 @@ import {
               }
             </div>
 
-            <dp-toggle-switch
-              label="Use system titlebar (restart or window refresh may be required)"
-              [checked]="settings.settings().useSystemTitleBar"
-              [thick]="settings.settings().useThickSliders"
-              (checkedChange)="setSystemTitleBar($event)"
-            />
+            @if (!isWeb) {
+              <dp-toggle-switch
+                label="Use system titlebar (restart or window refresh may be required)"
+                [checked]="settings.settings().useSystemTitleBar"
+                [thick]="settings.settings().useThickSliders"
+                (checkedChange)="setSystemTitleBar($event)"
+              />
+            }
           </div>
 
           <!-- Collection tabs visibility -->
@@ -247,8 +258,10 @@ import {
               </div>
             </div>
 
-            <dp-toggle-switch label="Cover Player: always on top" [checked]="settings.settings().miniPlayerAlwaysOnTop" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('miniPlayerAlwaysOnTop', $event)" />
-            <dp-toggle-switch label="Cover Player: lock window position" [checked]="settings.settings().miniPlayerLockPosition" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('miniPlayerLockPosition', $event)" />
+            @if (!isWeb) {
+              <dp-toggle-switch label="Cover Player: always on top" [checked]="settings.settings().miniPlayerAlwaysOnTop" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('miniPlayerAlwaysOnTop', $event)" />
+              <dp-toggle-switch label="Cover Player: lock window position" [checked]="settings.settings().miniPlayerLockPosition" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('miniPlayerLockPosition', $event)" />
+            }
             <dp-toggle-switch label="Cover Player: always show song info" [checked]="settings.settings().miniPlayerAlwaysShowSong" [thick]="settings.settings().useThickSliders" (checkedChange)="settings.set('miniPlayerAlwaysShowSong', $event)" />
           </div>
         </div>
@@ -261,11 +274,14 @@ export class AppearanceSettingsComponent {
   readonly themes = inject(ThemeTokenService);
   readonly visualizer = inject(AudioVisualizerService);
   readonly fontSizes = DYAD_CONSTANTS.fontSizes;
+  readonly isWeb: boolean;
 
   constructor(
     @Optional() @Inject(DYAD_DESKTOP_WINDOW) private readonly desktopWindow?: IDesktopWindow,
     @Optional() @Inject(DYAD_SYSTEM_INTEGRATION) private readonly system?: ISystemIntegration,
-  ) {}
+  ) {
+    this.isWeb = isWebPlatform(desktopWindow);
+  }
 
   setSystemTitleBar(useSystem: boolean): void {
     this.settings.set('useSystemTitleBar', useSystem);

@@ -21,6 +21,7 @@ import { DpIconDefinition, resolveDpIcon } from './icon-registry';
   template: `
     <span
       class="dp-icon"
+      aria-hidden="true"
       [class]="'dp-icon dp-icon-' + resolved().fontSet"
       [style.fontFamily]="useFallback() ? fallbackFontFamily : resolved().fontFamily"
       [style.fontWeight]="resolved().fontWeight"

@@ -397,7 +397,7 @@
   flex-direction: row;
   align-items: center;
   padding: 3 10;
-  border-radius: 999;
+  border-radius: 12;
   background-color: var(--dp-surface-3);
   border-width: 1;
   border-color: var(--dp-border-subtle);

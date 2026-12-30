@@ -19,6 +19,7 @@
 
 #include <gio/gio.h>
 #include <glib.h>
+#include <gdk/gdkkeysyms.h>
 #include <gtk/gtk.h>
 
 #include "dyad_core.h"
@@ -139,16 +140,59 @@ static DyadDatabase* g_db = NULL;
 static DyadLinuxEventCallback g_event_cb = NULL;
 static void* g_event_user_data = NULL;
 
+typedef struct DyadRect {
+    double x;
+    double y;
+    double width;
+    double height;
+} DyadRect;
+
 static GtkWindow* g_window = NULL;
+static GdkSurface* g_window_surface = NULL;
+static gulong g_sig_close_request = 0;
+static gulong g_sig_maximized = 0;
+static gulong g_sig_default_width = 0;
+static gulong g_sig_default_height = 0;
+static gulong g_sig_fullscreened = 0;
+static gulong g_sig_realize = 0;
+static gulong g_sig_unrealize = 0;
+static gulong g_sig_destroy = 0;
+static gulong g_sig_surface_width = 0;
+static gulong g_sig_surface_height = 0;
+static GtkEventController* g_key_controller = NULL;
+static GtkGesture* g_drag_gesture = NULL;
+
+static DyadRect* g_drag_rects = NULL;
+static size_t g_drag_rect_count = 0;
+static DyadRect* g_passthrough_rects = NULL;
+static size_t g_passthrough_rect_count = 0;
+
+static GdkDevice* g_last_press_device = NULL;
+static double g_last_press_x = 0.0;
+static double g_last_press_y = 0.0;
+static guint32 g_last_press_time = GDK_CURRENT_TIME;
+static int g_last_press_button = GDK_BUTTON_PRIMARY;
+static bool g_has_last_press = false;
+static bool g_drag_move_started_for_press = false;
+
+static int g_last_emitted_width = -1;
+static int g_last_emitted_height = -1;
+static int g_last_emitted_maximized = -1;
+static guint g_bounds_idle_id = 0;
+
 static bool g_allow_close = false;
 static bool g_is_cover_mode = false;
 
 static GDBusConnection* g_session_bus = NULL;
 static GDBusProxy* g_portal_proxy = NULL;
 static guint g_mpris_owner_id = 0;
-static guint g_mpris_reg_id = 0;
+static guint g_mpris_root_reg_id = 0;
+static guint g_mpris_player_reg_id = 0;
 static guint g_tray_reg_id = 0;
 static guint g_tray_owner_id = 0;
+
+static void detach_window_signals(void);
+static void clear_drag_rects(void);
 
 /* MPRIS2 cached playback state */
 static char* g_mpris_title = NULL;
@@ -407,6 +451,8 @@ int32_t dyad_linux_init(const char* core_lib_path) {
 }
 
 void dyad_linux_shutdown(void) {
+    detach_window_signals();
+    clear_drag_rects();
     dyad_linux_discord_disconnect();
     dyad_linux_mpris_stop();
 
@@ -790,15 +836,187 @@ char* dyad_linux_image_extract_accent_color_bytes(const uint8_t* input_ptr, size
 }
 
 /* =========================================================================
- * GTK4 Window Controller
+ * GTK4 Window Controller (Resize Bounds, Titlebar Drag, Global Shortcuts)
  * ========================================================================= */
 
-static void emit_current_window_bounds(void) {
-    char* json = dyad_linux_window_get_bounds_json();
-    if (json) {
-        emit_event("boundsChanged", json);
-        free(json);
+static void set_last_press_device(GdkDevice* device) {
+    if (g_last_press_device == device) {
+        return;
     }
+    if (g_last_press_device) {
+        g_object_remove_weak_pointer(G_OBJECT(g_last_press_device), (gpointer*)&g_last_press_device);
+        g_last_press_device = NULL;
+    }
+    if (device) {
+        g_last_press_device = device;
+        g_object_add_weak_pointer(G_OBJECT(g_last_press_device), (gpointer*)&g_last_press_device);
+    }
+}
+
+static void clear_drag_rects(void) {
+    free(g_drag_rects);
+    g_drag_rects = NULL;
+    g_drag_rect_count = 0;
+    free(g_passthrough_rects);
+    g_passthrough_rects = NULL;
+    g_passthrough_rect_count = 0;
+}
+
+static bool extract_json_number_field(const char* obj_start, const char* obj_end, const char* key, double* out_val) {
+    char pattern[32];
+    int plen = snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    if (plen <= 0 || (size_t)plen >= sizeof(pattern)) {
+        return false;
+    }
+    const char* p = obj_start;
+    while (p < obj_end) {
+        const char* found = strstr(p, pattern);
+        if (!found || found >= obj_end) {
+            return false;
+        }
+        const char* q = found + plen;
+        while (q < obj_end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) {
+            ++q;
+        }
+        if (q < obj_end && *q == ':') {
+            ++q;
+            while (q < obj_end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) {
+                ++q;
+            }
+            char* endptr = NULL;
+            double v = strtod(q, &endptr);
+            if (endptr && endptr > q) {
+                *out_val = v;
+                return true;
+            }
+            return false;
+        }
+        p = found + 1;
+    }
+    return false;
+}
+
+static void parse_drag_rects_json(const char* json, DyadRect** out_rects, size_t* out_count) {
+    free(*out_rects);
+    *out_rects = NULL;
+    *out_count = 0;
+
+    if (!json || !json[0]) {
+        return;
+    }
+
+    const size_t max_rects = 64;
+    DyadRect* list = NULL;
+    size_t count = 0;
+    size_t cap = 0;
+
+    const char* p = json;
+    while (*p && count < max_rects) {
+        const char* open = strchr(p, '{');
+        if (!open) {
+            break;
+        }
+        const char* close = strchr(open + 1, '}');
+        if (!close) {
+            break;
+        }
+
+        double x = 0.0, y = 0.0, w = 0.0, h = 0.0;
+        bool has_x = extract_json_number_field(open + 1, close, "x", &x);
+        bool has_y = extract_json_number_field(open + 1, close, "y", &y);
+        bool has_w = extract_json_number_field(open + 1, close, "width", &w);
+        bool has_h = extract_json_number_field(open + 1, close, "height", &h);
+
+        if (has_x && has_y && has_w && has_h && w > 0.0 && h > 0.0) {
+            if (count == cap) {
+                size_t next_cap = cap == 0 ? 8 : cap * 2;
+                if (next_cap > max_rects) next_cap = max_rects;
+                DyadRect* resized = (DyadRect*)realloc(list, next_cap * sizeof(DyadRect));
+                if (!resized) {
+                    free(list);
+                    return;
+                }
+                list = resized;
+                cap = next_cap;
+            }
+            list[count].x = x;
+            list[count].y = y;
+            list[count].width = w;
+            list[count].height = h;
+            count++;
+        }
+
+        p = close + 1;
+    }
+
+    *out_rects = list;
+    *out_count = count;
+}
+
+static bool point_in_rects(double px, double py, const DyadRect* rects, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        const DyadRect* r = &rects[i];
+        if (px >= r->x && px < (r->x + r->width) && py >= r->y && py < (r->y + r->height)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void get_current_window_dimensions(int* out_width, int* out_height, bool* out_maximized) {
+    int width = g_is_cover_mode ? 350 : 1000;
+    int height = g_is_cover_mode ? 430 : 650;
+    bool maximized = false;
+    if (g_window) {
+        int w = gtk_widget_get_width(GTK_WIDGET(g_window));
+        int h = gtk_widget_get_height(GTK_WIDGET(g_window));
+        if ((w <= 0 || h <= 0) && gtk_widget_get_realized(GTK_WIDGET(g_window))) {
+            GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(g_window));
+            if (surface) {
+                int sw = gdk_surface_get_width(surface);
+                int sh = gdk_surface_get_height(surface);
+                if (w <= 0 && sw > 0) w = sw;
+                if (h <= 0 && sh > 0) h = sh;
+            }
+        }
+        if (w <= 0 || h <= 0) {
+            gtk_window_get_default_size(g_window, &w, &h);
+        }
+        if (w > 0) width = w;
+        if (h > 0) height = h;
+        maximized = gtk_window_is_maximized(g_window) == TRUE;
+    }
+    if (out_width) *out_width = width;
+    if (out_height) *out_height = height;
+    if (out_maximized) *out_maximized = maximized;
+}
+
+static void emit_current_window_bounds(void) {
+    int width = 0;
+    int height = 0;
+    bool maximized = false;
+    get_current_window_dimensions(&width, &height, &maximized);
+
+    int max_int = maximized ? 1 : 0;
+    if (width == g_last_emitted_width &&
+        height == g_last_emitted_height &&
+        max_int == g_last_emitted_maximized) {
+        return;
+    }
+    g_last_emitted_width = width;
+    g_last_emitted_height = height;
+    g_last_emitted_maximized = max_int;
+
+    char buf[160];
+    snprintf(
+        buf,
+        sizeof(buf),
+        "{\"x\":0,\"y\":0,\"width\":%d,\"height\":%d,\"isMaximized\":%s}",
+        width,
+        height,
+        maximized ? "true" : "false"
+    );
+    emit_event("boundsChanged", buf);
 }
 
 static gboolean on_gtk_window_close_request(GtkWindow* window, gpointer user_data) {
@@ -809,8 +1027,26 @@ static gboolean on_gtk_window_close_request(GtkWindow* window, gpointer user_dat
     return TRUE; /* Hold close until JS calls confirmClose() */
 }
 
+static gboolean on_bounds_emit_idle(gpointer user_data) {
+    g_bounds_idle_id = 0;
+    if (g_window) {
+        emit_current_window_bounds();
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void schedule_window_bounds_emit(void) {
+    if (!g_window) {
+        return;
+    }
+    if (g_bounds_idle_id == 0) {
+        g_bounds_idle_id = g_idle_add(on_bounds_emit_idle, NULL);
+    }
+}
+
 static void on_gtk_window_bounds_notify(GObject* obj, GParamSpec* pspec, gpointer user_data) {
-    emit_current_window_bounds();
+    /* Defer to idle so paired width/height updates coalesce after GTK4 size_allocate. */
+    schedule_window_bounds_emit();
 }
 
 static void on_gtk_window_fullscreen_notify(GObject* obj, GParamSpec* pspec, gpointer user_data) {
@@ -818,6 +1054,293 @@ static void on_gtk_window_fullscreen_notify(GObject* obj, GParamSpec* pspec, gpo
         return;
     }
     emit_event("fullScreenChanged", gtk_window_is_fullscreen(g_window) ? "true" : "false");
+}
+
+static void detach_window_surface_signals(void) {
+    if (g_window_surface) {
+        if (g_sig_surface_width && g_signal_handler_is_connected(g_window_surface, g_sig_surface_width)) {
+            g_signal_handler_disconnect(g_window_surface, g_sig_surface_width);
+        }
+        if (g_sig_surface_height && g_signal_handler_is_connected(g_window_surface, g_sig_surface_height)) {
+            g_signal_handler_disconnect(g_window_surface, g_sig_surface_height);
+        }
+        g_window_surface = NULL;
+    }
+    g_sig_surface_width = 0;
+    g_sig_surface_height = 0;
+}
+
+static void attach_window_surface_signals(void) {
+    detach_window_surface_signals();
+    if (!g_window || !gtk_widget_get_realized(GTK_WIDGET(g_window))) {
+        return;
+    }
+    GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(g_window));
+    if (!surface) {
+        return;
+    }
+    g_window_surface = surface;
+    g_sig_surface_width = g_signal_connect(surface, "notify::width", G_CALLBACK(on_gtk_window_bounds_notify), NULL);
+    g_sig_surface_height = g_signal_connect(surface, "notify::height", G_CALLBACK(on_gtk_window_bounds_notify), NULL);
+}
+
+static void on_gtk_window_realize(GtkWidget* widget, gpointer user_data) {
+    attach_window_surface_signals();
+}
+
+static void on_gtk_window_unrealize(GtkWidget* widget, gpointer user_data) {
+    detach_window_surface_signals();
+}
+
+static void on_gtk_window_destroy(GtkWidget* widget, gpointer user_data) {
+    detach_window_signals();
+}
+
+static void on_gtk_window_pointer_pressed(
+    GtkGestureClick* gesture,
+    gint n_press,
+    gdouble x,
+    gdouble y,
+    gpointer user_data
+) {
+    GdkEvent* event = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(gesture));
+    GdkDevice* device = gtk_event_controller_get_current_event_device(GTK_EVENT_CONTROLLER(gesture));
+    guint32 ts = gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(gesture));
+    int button = (int)gtk_gesture_single_get_current_button(GTK_GESTURE_SINGLE(gesture));
+
+    double sx = x;
+    double sy = y;
+    if (event) {
+        double ev_x = 0.0, ev_y = 0.0;
+        if (gdk_event_get_position(event, &ev_x, &ev_y)) {
+            sx = ev_x;
+            sy = ev_y;
+        }
+    }
+
+    set_last_press_device(device);
+    g_last_press_x = sx;
+    g_last_press_y = sy;
+    g_last_press_time = ts;
+    g_last_press_button = button > 0 ? button : GDK_BUTTON_PRIMARY;
+    g_has_last_press = true;
+    g_drag_move_started_for_press = false;
+
+    if (!g_window || g_last_press_button != GDK_BUTTON_PRIMARY) {
+        return;
+    }
+
+    /* When using a custom frameless titlebar, honor registered drag/passthrough rectangles. */
+    if (!gtk_window_get_decorated(g_window) && g_drag_rect_count > 0) {
+        if (point_in_rects(x, y, g_drag_rects, g_drag_rect_count) &&
+            !point_in_rects(x, y, g_passthrough_rects, g_passthrough_rect_count)) {
+            if (n_press == 2 && !g_is_cover_mode) {
+                gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+                dyad_linux_window_toggle_maximize();
+            } else if (n_press == 1) {
+                gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+                dyad_linux_window_begin_drag_move();
+            }
+        }
+    }
+}
+
+static bool is_text_input_focused(GtkWindow* win) {
+    if (!win) {
+        return false;
+    }
+    GtkWidget* focus = gtk_window_get_focus(win);
+    for (GtkWidget* w = focus; w != NULL; w = gtk_widget_get_parent(w)) {
+        if (GTK_IS_EDITABLE(w) || GTK_IS_TEXT_VIEW(w)) {
+            return true;
+        }
+        if (w == GTK_WIDGET(win)) {
+            break;
+        }
+    }
+    return false;
+}
+
+static const char* normalize_gdk_keyval(guint keyval, char* buf, size_t buf_size) {
+    guint upper = gdk_keyval_to_upper(keyval);
+    if (upper >= GDK_KEY_A && upper <= GDK_KEY_Z) {
+        snprintf(buf, buf_size, "Key%c", (char)upper);
+        return buf;
+    }
+    if (keyval >= GDK_KEY_0 && keyval <= GDK_KEY_9) {
+        snprintf(buf, buf_size, "Digit%c", (char)keyval);
+        return buf;
+    }
+    if (keyval >= GDK_KEY_F1 && keyval <= GDK_KEY_F12) {
+        snprintf(buf, buf_size, "F%u", (unsigned)(keyval - GDK_KEY_F1 + 1));
+        return buf;
+    }
+    switch (keyval) {
+        case GDK_KEY_space:
+        case GDK_KEY_KP_Space:
+            return "Space";
+        case GDK_KEY_Escape:
+            return "Escape";
+        case GDK_KEY_Return:
+        case GDK_KEY_KP_Enter:
+            return "Enter";
+        case GDK_KEY_Tab:
+        case GDK_KEY_ISO_Left_Tab:
+            return "Tab";
+        case GDK_KEY_BackSpace:
+            return "Backspace";
+        case GDK_KEY_Delete:
+        case GDK_KEY_KP_Delete:
+            return "Delete";
+        case GDK_KEY_Left:
+        case GDK_KEY_KP_Left:
+            return "ArrowLeft";
+        case GDK_KEY_Right:
+        case GDK_KEY_KP_Right:
+            return "ArrowRight";
+        case GDK_KEY_Up:
+        case GDK_KEY_KP_Up:
+            return "ArrowUp";
+        case GDK_KEY_Down:
+        case GDK_KEY_KP_Down:
+            return "ArrowDown";
+        case GDK_KEY_Home:
+        case GDK_KEY_KP_Home:
+            return "Home";
+        case GDK_KEY_End:
+        case GDK_KEY_KP_End:
+            return "End";
+        case GDK_KEY_Page_Up:
+        case GDK_KEY_KP_Page_Up:
+            return "PageUp";
+        case GDK_KEY_Page_Down:
+        case GDK_KEY_KP_Page_Down:
+            return "PageDown";
+        case GDK_KEY_AudioPlay:
+        case GDK_KEY_AudioPause:
+            return "MediaPlayPause";
+        case GDK_KEY_AudioNext:
+            return "MediaTrackNext";
+        case GDK_KEY_AudioPrev:
+            return "MediaTrackPrevious";
+        case GDK_KEY_AudioStop:
+            return "MediaStop";
+        case GDK_KEY_equal:
+        case GDK_KEY_plus:
+        case GDK_KEY_KP_Add:
+            return "Equal";
+        case GDK_KEY_minus:
+        case GDK_KEY_KP_Subtract:
+            return "Minus";
+        default:
+            return NULL;
+    }
+}
+
+static gboolean on_gtk_key_pressed(
+    GtkEventControllerKey* controller,
+    guint keyval,
+    guint keycode,
+    GdkModifierType state,
+    gpointer user_data
+) {
+    bool ctrl = (state & GDK_CONTROL_MASK) != 0;
+    bool alt = (state & GDK_ALT_MASK) != 0;
+    bool shift = (state & GDK_SHIFT_MASK) != 0;
+
+    if (is_text_input_focused(g_window) && !ctrl && !alt && keyval != GDK_KEY_Escape) {
+        return FALSE;
+    }
+
+    char key_buf[32];
+    const char* normalized = normalize_gdk_keyval(keyval, key_buf, sizeof(key_buf));
+    if (!normalized || !normalized[0]) {
+        return FALSE;
+    }
+
+    char shortcut[64];
+    shortcut[0] = '\0';
+    if (ctrl) g_strlcat(shortcut, "Ctrl+", sizeof(shortcut));
+    if (alt) g_strlcat(shortcut, "Alt+", sizeof(shortcut));
+    if (shift) g_strlcat(shortcut, "Shift+", sizeof(shortcut));
+    g_strlcat(shortcut, normalized, sizeof(shortcut));
+
+    emit_event("keyShortcut", shortcut);
+    return FALSE;
+}
+
+static void detach_window_signals(void) {
+    if (g_bounds_idle_id) {
+        g_source_remove(g_bounds_idle_id);
+        g_bounds_idle_id = 0;
+    }
+    detach_window_surface_signals();
+    set_last_press_device(NULL);
+    g_has_last_press = false;
+    g_drag_move_started_for_press = false;
+    g_last_emitted_width = -1;
+    g_last_emitted_height = -1;
+    g_last_emitted_maximized = -1;
+
+    if (!g_window) {
+        g_sig_close_request = 0;
+        g_sig_maximized = 0;
+        g_sig_default_width = 0;
+        g_sig_default_height = 0;
+        g_sig_fullscreened = 0;
+        g_sig_realize = 0;
+        g_sig_unrealize = 0;
+        g_sig_destroy = 0;
+        g_key_controller = NULL;
+        g_drag_gesture = NULL;
+        return;
+    }
+
+    GtkWindow* win = g_window;
+    g_window = NULL;
+
+    if (g_sig_close_request && g_signal_handler_is_connected(win, g_sig_close_request)) {
+        g_signal_handler_disconnect(win, g_sig_close_request);
+    }
+    if (g_sig_maximized && g_signal_handler_is_connected(win, g_sig_maximized)) {
+        g_signal_handler_disconnect(win, g_sig_maximized);
+    }
+    if (g_sig_default_width && g_signal_handler_is_connected(win, g_sig_default_width)) {
+        g_signal_handler_disconnect(win, g_sig_default_width);
+    }
+    if (g_sig_default_height && g_signal_handler_is_connected(win, g_sig_default_height)) {
+        g_signal_handler_disconnect(win, g_sig_default_height);
+    }
+    if (g_sig_fullscreened && g_signal_handler_is_connected(win, g_sig_fullscreened)) {
+        g_signal_handler_disconnect(win, g_sig_fullscreened);
+    }
+    if (g_sig_realize && g_signal_handler_is_connected(win, g_sig_realize)) {
+        g_signal_handler_disconnect(win, g_sig_realize);
+    }
+    if (g_sig_unrealize && g_signal_handler_is_connected(win, g_sig_unrealize)) {
+        g_signal_handler_disconnect(win, g_sig_unrealize);
+    }
+    if (g_sig_destroy && g_signal_handler_is_connected(win, g_sig_destroy)) {
+        g_signal_handler_disconnect(win, g_sig_destroy);
+    }
+
+    g_sig_close_request = 0;
+    g_sig_maximized = 0;
+    g_sig_default_width = 0;
+    g_sig_default_height = 0;
+    g_sig_fullscreened = 0;
+    g_sig_realize = 0;
+    g_sig_unrealize = 0;
+    g_sig_destroy = 0;
+
+    if (g_key_controller) {
+        gtk_widget_remove_controller(GTK_WIDGET(win), g_key_controller);
+        g_key_controller = NULL;
+    }
+    if (g_drag_gesture) {
+        gtk_widget_remove_controller(GTK_WIDGET(win), GTK_EVENT_CONTROLLER(g_drag_gesture));
+        g_drag_gesture = NULL;
+    }
 }
 
 bool dyad_linux_window_attach(void* gtk_window) {
@@ -836,15 +1359,47 @@ bool dyad_linux_window_attach(void* gtk_window) {
     if (!win) {
         return false;
     }
+    if (g_window == win) {
+        /* Idempotent re-attach on the same window: avoid duplicating signal handlers or controllers. */
+        g_allow_close = false;
+        attach_window_surface_signals();
+        return true;
+    }
+
+    detach_window_signals();
+
     g_window = win;
     g_allow_close = false;
     gtk_window_set_title(g_window, "Dyad");
 
-    g_signal_connect(g_window, "close-request", G_CALLBACK(on_gtk_window_close_request), NULL);
-    g_signal_connect(g_window, "notify::maximized", G_CALLBACK(on_gtk_window_bounds_notify), NULL);
-    g_signal_connect(g_window, "notify::default-width", G_CALLBACK(on_gtk_window_bounds_notify), NULL);
-    g_signal_connect(g_window, "notify::default-height", G_CALLBACK(on_gtk_window_bounds_notify), NULL);
-    g_signal_connect(g_window, "notify::fullscreened", G_CALLBACK(on_gtk_window_fullscreen_notify), NULL);
+    g_sig_close_request = g_signal_connect(g_window, "close-request", G_CALLBACK(on_gtk_window_close_request), NULL);
+    g_sig_maximized = g_signal_connect(g_window, "notify::maximized", G_CALLBACK(on_gtk_window_bounds_notify), NULL);
+    g_sig_default_width = g_signal_connect(g_window, "notify::default-width", G_CALLBACK(on_gtk_window_bounds_notify), NULL);
+    g_sig_default_height = g_signal_connect(g_window, "notify::default-height", G_CALLBACK(on_gtk_window_bounds_notify), NULL);
+    g_sig_fullscreened = g_signal_connect(g_window, "notify::fullscreened", G_CALLBACK(on_gtk_window_fullscreen_notify), NULL);
+    g_sig_realize = g_signal_connect_after(g_window, "realize", G_CALLBACK(on_gtk_window_realize), NULL);
+    g_sig_unrealize = g_signal_connect(g_window, "unrealize", G_CALLBACK(on_gtk_window_unrealize), NULL);
+    g_sig_destroy = g_signal_connect(g_window, "destroy", G_CALLBACK(on_gtk_window_destroy), NULL);
+
+    attach_window_surface_signals();
+
+    /* Capture-phase pointer press gesture for custom frameless titlebar drag & last press tracking */
+    GtkGesture* click = gtk_gesture_click_new();
+    gtk_event_controller_set_name(GTK_EVENT_CONTROLLER(click), "dyad-window-drag");
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(click), GTK_PHASE_CAPTURE);
+    g_signal_connect(click, "pressed", G_CALLBACK(on_gtk_window_pointer_pressed), NULL);
+    gtk_widget_add_controller(GTK_WIDGET(g_window), GTK_EVENT_CONTROLLER(click));
+    g_drag_gesture = click;
+
+    /* Capture-phase window keyboard shortcut controller (Space, Escape, Ctrl+F, F5, Arrows, Media keys) */
+    GtkEventController* key_ctrl = gtk_event_controller_key_new();
+    gtk_event_controller_set_name(key_ctrl, "dyad-key-shortcuts");
+    gtk_event_controller_set_propagation_phase(key_ctrl, GTK_PHASE_CAPTURE);
+    g_signal_connect(key_ctrl, "key-pressed", G_CALLBACK(on_gtk_key_pressed), NULL);
+    gtk_widget_add_controller(GTK_WIDGET(g_window), key_ctrl);
+    g_key_controller = key_ctrl;
+
     return true;
 }
 
@@ -853,6 +1408,51 @@ void dyad_linux_window_set_titlebar_mode(bool use_system_titlebar) {
         return;
     }
     gtk_window_set_decorated(g_window, use_system_titlebar ? TRUE : FALSE);
+}
+
+void dyad_linux_window_set_drag_rectangles_json(
+    const char* drag_rects_json,
+    const char* passthrough_rects_json
+) {
+    parse_drag_rects_json(drag_rects_json, &g_drag_rects, &g_drag_rect_count);
+    parse_drag_rects_json(passthrough_rects_json, &g_passthrough_rects, &g_passthrough_rect_count);
+}
+
+void dyad_linux_window_begin_drag_move(void) {
+    if (!g_window) {
+        return;
+    }
+    if (g_has_last_press && g_drag_move_started_for_press) {
+        return;
+    }
+    GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(g_window));
+    if (!surface || !GDK_IS_TOPLEVEL(surface)) {
+        return;
+    }
+
+    GdkDevice* device = g_last_press_device;
+    if (!device) {
+        GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(g_window));
+        GdkSeat* seat = display ? gdk_display_get_default_seat(display) : NULL;
+        device = seat ? gdk_seat_get_pointer(seat) : NULL;
+    }
+    if (!device) {
+        return;
+    }
+
+    double x = g_last_press_x;
+    double y = g_last_press_y;
+    if (!g_has_last_press) {
+        gdk_surface_get_device_position(surface, device, &x, &y, NULL);
+    }
+
+    int button = g_last_press_button > 0 ? g_last_press_button : GDK_BUTTON_PRIMARY;
+    guint32 timestamp = g_has_last_press ? g_last_press_time : GDK_CURRENT_TIME;
+    if (g_has_last_press) {
+        g_drag_move_started_for_press = true;
+    }
+
+    gdk_toplevel_begin_move(GDK_TOPLEVEL(surface), device, button, x, y, timestamp);
 }
 
 void dyad_linux_window_minimize(void) {
@@ -966,19 +1566,10 @@ void dyad_linux_window_set_size(int32_t width, int32_t height, bool maximized) {
 }
 
 char* dyad_linux_window_get_bounds_json(void) {
-    int width = g_is_cover_mode ? 350 : 1000;
-    int height = g_is_cover_mode ? 430 : 650;
+    int width = 0;
+    int height = 0;
     bool maximized = false;
-    if (g_window) {
-        int w = gtk_widget_get_width(GTK_WIDGET(g_window));
-        int h = gtk_widget_get_height(GTK_WIDGET(g_window));
-        if (w <= 0 || h <= 0) {
-            gtk_window_get_default_size(g_window, &w, &h);
-        }
-        if (w > 0) width = w;
-        if (h > 0) height = h;
-        maximized = gtk_window_is_maximized(g_window) == TRUE;
-    }
+    get_current_window_dimensions(&width, &height, &maximized);
     char buf[160];
     snprintf(
         buf,
@@ -1501,6 +2092,7 @@ static const gchar MPRIS_INTROSPECTION_XML[] =
     "      <arg direction='in' name='TrackId' type='o'/>"
     "      <arg direction='in' name='Position' type='x'/>"
     "    </method>"
+    "    <signal name='Seeked'><arg name='Position' type='x'/></signal>"
     "    <property name='PlaybackStatus' type='s' access='read'/>"
     "    <property name='Rate' type='d' access='readwrite'/>"
     "    <property name='Metadata' type='a{sv}' access='read'/>"
@@ -1560,13 +2152,57 @@ static void mpris_handle_method_call(
         else if (g_strcmp0(method_name, "Stop") == 0) emit_event("mediaCommand", "stop");
         else if (g_strcmp0(method_name, "Next") == 0) emit_event("mediaCommand", "next");
         else if (g_strcmp0(method_name, "Previous") == 0) emit_event("mediaCommand", "previous");
+        else if (g_strcmp0(method_name, "Seek") == 0 && parameters) {
+            gint64 offset_us = 0;
+            g_variant_get(parameters, "(x)", &offset_us);
+            int64_t next_us = g_mpris_position_us + (int64_t)offset_us;
+            if (next_us < 0) {
+                next_us = 0;
+            }
+            if (g_mpris_length_us > 0 && next_us > g_mpris_length_us) {
+                next_us = g_mpris_length_us;
+            }
+            g_mpris_position_us = next_us;
+            char num[64];
+            snprintf(num, sizeof(num), "%.3f", (double)next_us / 1000000.0);
+            emit_event("mediaSeekRequested", num);
+            if (g_session_bus) {
+                g_dbus_connection_emit_signal(
+                    g_session_bus,
+                    NULL,
+                    "/org/mpris/MediaPlayer2",
+                    "org.mpris.MediaPlayer2.Player",
+                    "Seeked",
+                    g_variant_new("(x)", (gint64)next_us),
+                    NULL
+                );
+            }
+        }
         else if (g_strcmp0(method_name, "SetPosition") == 0 && parameters) {
             const gchar* track_id = NULL;
             gint64 pos_us = 0;
             g_variant_get(parameters, "(&ox)", &track_id, &pos_us);
+            if (pos_us < 0) {
+                pos_us = 0;
+            }
+            if (g_mpris_length_us > 0 && pos_us > g_mpris_length_us) {
+                pos_us = g_mpris_length_us;
+            }
+            g_mpris_position_us = (int64_t)pos_us;
             char num[64];
             snprintf(num, sizeof(num), "%.3f", (double)pos_us / 1000000.0);
             emit_event("mediaSeekRequested", num);
+            if (g_session_bus) {
+                g_dbus_connection_emit_signal(
+                    g_session_bus,
+                    NULL,
+                    "/org/mpris/MediaPlayer2",
+                    "org.mpris.MediaPlayer2.Player",
+                    "Seeked",
+                    g_variant_new("(x)", (gint64)pos_us),
+                    NULL
+                );
+            }
         }
     }
     g_dbus_method_invocation_return_value(invocation, NULL);
@@ -1621,9 +2257,17 @@ static const GDBusInterfaceVTable g_mpris_vtable = {
 
 static void on_mpris_bus_acquired(GDBusConnection* conn, const gchar* name, gpointer user_data) {
     g_session_bus = conn;
+    if (g_mpris_player_reg_id) {
+        g_dbus_connection_unregister_object(conn, g_mpris_player_reg_id);
+        g_mpris_player_reg_id = 0;
+    }
+    if (g_mpris_root_reg_id) {
+        g_dbus_connection_unregister_object(conn, g_mpris_root_reg_id);
+        g_mpris_root_reg_id = 0;
+    }
     GDBusNodeInfo* node = g_dbus_node_info_new_for_xml(MPRIS_INTROSPECTION_XML, NULL);
     if (!node) return;
-    g_mpris_reg_id = g_dbus_connection_register_object(
+    g_mpris_root_reg_id = g_dbus_connection_register_object(
         conn,
         "/org/mpris/MediaPlayer2",
         node->interfaces[0],
@@ -1632,7 +2276,7 @@ static void on_mpris_bus_acquired(GDBusConnection* conn, const gchar* name, gpoi
         NULL,
         NULL
     );
-    g_dbus_connection_register_object(
+    g_mpris_player_reg_id = g_dbus_connection_register_object(
         conn,
         "/org/mpris/MediaPlayer2",
         node->interfaces[1],
@@ -1682,9 +2326,13 @@ int32_t dyad_linux_mpris_start(void) {
 }
 
 void dyad_linux_mpris_stop(void) {
-    if (g_mpris_reg_id && g_session_bus) {
-        g_dbus_connection_unregister_object(g_session_bus, g_mpris_reg_id);
-        g_mpris_reg_id = 0;
+    if (g_mpris_player_reg_id && g_session_bus) {
+        g_dbus_connection_unregister_object(g_session_bus, g_mpris_player_reg_id);
+        g_mpris_player_reg_id = 0;
+    }
+    if (g_mpris_root_reg_id && g_session_bus) {
+        g_dbus_connection_unregister_object(g_session_bus, g_mpris_root_reg_id);
+        g_mpris_root_reg_id = 0;
     }
     if (g_mpris_owner_id) {
         g_bus_unown_name(g_mpris_owner_id);
