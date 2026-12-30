@@ -5,13 +5,12 @@ import {
   runNativeScriptAngularApp,
 } from '@nativescript/angular';
 import { provideZonelessChangeDetection } from '@angular/core';
-import { Color, NsCollectionView } from '@nativescript/core';
+import { Color, NsCollectionView, registerMasonElements } from '@nativescript/core';
 import { installMixins } from '@nativescript-community/ui-core';
 import { Button as M3Button } from '@nativescript-community/ui-button';
 import { SearchBar as M3SearchBar } from '@nativescript-community/ui-searchbar';
 import { Slider as M3Slider } from '@nativescript-community/ui-slider';
 import { Switch as M3Switch } from '@nativescript-community/ui-switch';
-import { installMasonKit } from '@triniwiz/nativescript-masonkit/angular';
 
 import { provideMobileAdapters } from './adapters';
 import { AppComponent } from './app/app.component';
@@ -34,25 +33,7 @@ registerElement('M3SearchBar', () => M3SearchBar);
 registerElement('M3Button', () => M3Button);
 registerElement('NsCollectionView', () => NsCollectionView);
 
-installMasonKit({
-  componentHosts: {
-    passthrough: [
-      'dyad-mobile-home',
-      'dp-mobile-shell',
-      'dp-mobile-library',
-      'dp-mobile-search',
-      'dp-mobile-playlists',
-      'dp-mobile-settings',
-      'dp-mobile-now-playing-sheet',
-      'dp-mobile-equalizer-sheet',
-      'dp-mobile-track-menu-sheet',
-      'dp-mobile-remote-sheet',
-      'dp-drawer',
-      'dp-modal-host',
-      'dp-notification-bar',
-    ],
-  },
-});
+registerMasonElements(registerElement);
 
 runNativeScriptAngularApp({
   appModuleBootstrap: () =>

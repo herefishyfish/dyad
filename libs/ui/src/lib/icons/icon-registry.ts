@@ -17,9 +17,9 @@ export const DP_ICON_FONT_FAMILIES: Readonly<Record<DpIconFontSet, { family: str
   las: { family: "'la-solid-900', 'Line Awesome Free'", weight: 900 },
   lar: { family: "'la-regular-400', 'Line Awesome Free'", weight: 400 },
   lab: { family: "'la-brands-400', 'Line Awesome Brands'", weight: 400 },
-  fas: { family: "'Font Awesome 6 Free Solid', 'Font Awesome 6 Free'", weight: 900 },
-  far: { family: "'Font Awesome 6 Free Regular', 'Font Awesome 6 Free'", weight: 400 },
-  fab: { family: "'Font Awesome 6 Brands Regular', 'Font Awesome 6 Brands'", weight: 400 },
+  fas: { family: "'fa-solid-900', 'Font Awesome 6 Free Solid', 'Font Awesome 6 Free'", weight: 900 },
+  far: { family: "'fa-regular-400', 'Font Awesome 6 Free Regular', 'Font Awesome 6 Free'", weight: 400 },
+  fab: { family: "'fa-brands-400', 'Font Awesome 6 Brands Regular', 'Font Awesome 6 Brands'", weight: 400 },
   symbol: { family: "'Open Sans', 'Segoe UI Symbol', sans-serif", weight: 400 },
 };
 
