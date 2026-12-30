@@ -5,7 +5,7 @@ import {
   runNativeScriptAngularApp,
 } from '@nativescript/angular';
 import { provideZonelessChangeDetection } from '@angular/core';
-import { Color } from '@nativescript/core';
+import { Color, NsCollectionView } from '@nativescript/core';
 import { installMixins } from '@nativescript-community/ui-core';
 import { Button as M3Button } from '@nativescript-community/ui-button';
 import { SearchBar as M3SearchBar } from '@nativescript-community/ui-searchbar';
@@ -32,6 +32,7 @@ registerElement('M3Switch', () => DyadM3Switch);
 registerElement('M3Slider', () => M3Slider);
 registerElement('M3SearchBar', () => M3SearchBar);
 registerElement('M3Button', () => M3Button);
+registerElement('NsCollectionView', () => NsCollectionView);
 
 installMasonKit({
   componentHosts: {

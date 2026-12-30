@@ -11,26 +11,30 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import {
+  NsCollectionItemActionEventData,
+  NsCollectionItemTapEventData,
+} from '@nativescript/core';
 import { Playlist, TrackModel } from '@dyad/core';
 import {
   DYAD_MOTION_DURATION,
   DpAccentButtonComponent,
   DpIconComponent,
-  DpPlaybackIndicatorComponent,
-  DpVirtualListComponent,
 } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
+import {
+  EntityRowCollectionItem,
+  TrackRowCollectionItem,
+  buildEntityRowTemplates,
+  buildTrackRowTemplates,
+  toCollectionHexColor,
+} from './mobile-collection-templates';
 import { animateRowTap, animateSlideFadeIn, animateTapBounce } from './mobile-motion';
 
 @Component({
   selector: 'dp-mobile-playlists',
   standalone: true,
-  imports: [
-    DpIconComponent,
-    DpAccentButtonComponent,
-    DpPlaybackIndicatorComponent,
-    DpVirtualListComponent,
-  ],
+  imports: [DpIconComponent, DpAccentButtonComponent],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -85,41 +89,18 @@ import { animateRowTap, animateSlideFadeIn, animateTapBounce } from './mobile-mo
         </div>
 
         <div class="m-list-fill" #playlistTrackList>
-          <dp-virtual-list [items]="playlistTracks()" [itemHeight]="62" [trackBy]="trackByPath">
-            <ng-template let-track>
-              <div
-                class="m-track-row"
-                [style.backgroundColor]="isCurrentTrack(track) ? state.selectedBg() : 'transparent'"
-              >
-                <div class="dp-btn m-track-row-main" (tap)="playTrack(track, $event)">
-                  <div
-                    class="m-track-thumb"
-                    [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)"
-                    [style.borderColor]="state.borderColor()"
-                  >
-                    @if (track.artworkId) {
-                      <img class="m-mini-img" [src]="track.artworkId" />
-                    } @else if (isCurrentTrack(track)) {
-                      <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive() && state.activeTab() === 'playlists'" color="#ffffff" />
-                    } @else {
-                      <dp-icon name="las la-music" [size]="16" color="#ffffff" />
-                    }
-                  </div>
-                  <div class="m-track-info">
-                    <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
-                  </div>
-                  @if (isCurrentTrack(track)) {
-                    <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive() && state.activeTab() === 'playlists'" [color]="state.accentColor()" />
-                  }
-                  <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
-                </div>
-                <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
-                  <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
-                </div>
-              </div>
-            </ng-template>
-          </dp-virtual-list>
+          <NsCollectionView
+            class="m-collection-fill"
+            [templates]="trackTemplates()"
+            [items]="playlistTrackItems()"
+            [rowHeight]="62"
+            [spanCount]="1"
+            [itemSpacing]="0"
+            [contentInsetBottom]="12"
+            [backgroundColor]="'#00000000'"
+            (itemTap)="onPlaylistTrackTap($event)"
+            (itemAction)="onPlaylistTrackAction($event)"
+          />
         </div>
       } @else {
         <div class="m-playlist-toolbar" [style.borderBottomColor]="state.borderColor()">
@@ -152,24 +133,17 @@ import { animateRowTap, animateSlideFadeIn, animateTapBounce } from './mobile-mo
           </div>
         } @else {
           <div class="m-list-fill">
-            <dp-virtual-list [items]="state.playlists()" [itemHeight]="66" [trackBy]="trackByPlaylistPath">
-              <ng-template let-pl>
-                <div class="dp-btn m-entity-row" (tap)="openPlaylist(pl, $event)">
-                  <div
-                    class="m-genre-badge"
-                    [style.backgroundColor]="state.colorForKey(pl.name)"
-                    [style.borderColor]="state.borderColor()"
-                  >
-                    <dp-icon [name]="pl.isSmartPlaylist ? 'las la-certificate' : 'las la-list'" [size]="18" color="#ffffff" />
-                  </div>
-                  <div class="m-track-info">
-                    <span class="m-row-title" [style.color]="state.primaryText()">{{ pl.name }}</span>
-                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ pl.folderName }} · {{ pl.isSmartPlaylist ? 'Smart Playlist' : 'Playlist' }}</span>
-                  </div>
-                  <dp-icon name="las la-angle-right" [size]="16" [color]="state.mutedText()" />
-                </div>
-              </ng-template>
-            </dp-virtual-list>
+            <NsCollectionView
+              class="m-collection-fill"
+              [templates]="playlistTemplates()"
+              [items]="playlistItems()"
+              [rowHeight]="66"
+              [spanCount]="1"
+              [itemSpacing]="0"
+              [contentInsetBottom]="12"
+              [backgroundColor]="'#00000000'"
+              (itemTap)="onPlaylistItemTap($event)"
+            />
           </div>
         }
       }
@@ -189,6 +163,53 @@ export class MobilePlaylistsComponent implements OnInit, OnDestroy {
   readonly selectedPlaylist = signal<Playlist | null>(null);
   readonly playlistTracks = signal<TrackModel[]>([]);
   readonly currentTrackPath = computed(() => this.state.playback.state().currentTrack?.path ?? '');
+
+  readonly playlistTemplates = computed(() =>
+    buildEntityRowTemplates(this.state.collectionThemeColors(), {
+      rowHeight: 66,
+      badgeSize: 42,
+      badgeRadius: 10,
+      badgeFontSize: 18,
+    })
+  );
+  readonly trackTemplates = computed(() =>
+    buildTrackRowTemplates(this.state.collectionThemeColors(), 62)
+  );
+
+  readonly playlistItems = computed<readonly EntityRowCollectionItem[]>(() =>
+    this.state.playlists().map((pl) => ({
+      key: pl.path,
+      title: pl.name,
+      subtitle: `${pl.folderName} · ${pl.isSmartPlaylist ? 'Smart Playlist' : 'Playlist'}`,
+      badgeText: pl.isSmartPlaylist ? '★' : '≡',
+      badgeColor: this.state.colorForKey(pl.name),
+    }))
+  );
+
+  readonly playlistTrackItems = computed<readonly TrackRowCollectionItem[]>(() => {
+    const activePath = this.currentTrackPath();
+    const selectedBg = toCollectionHexColor(this.state.selectedBg(), '#267c3aed');
+    const accentColor = toCollectionHexColor(this.state.accentColor(), '#7c3aed');
+    const primaryText = toCollectionHexColor(this.state.primaryText(), '#f4f6fb');
+    return this.playlistTracks().map((track) => {
+      const isCurrent = activePath === track.path;
+      const hasArtwork = Boolean(track.artworkId);
+      return {
+        path: track.path,
+        title: track.title,
+        subtitle: track.artists.join(', '),
+        duration: this.state.formatDuration(track.durationInSeconds),
+        artworkSrc: track.artworkId || '',
+        hasArtwork,
+        noArtwork: !hasArtwork,
+        fallbackColor: toCollectionHexColor(this.state.colorForKey(track.albumKey || track.title), '#7c3aed'),
+        rowBg: isCurrent ? selectedBg : '#00000000',
+        titleColor: isCurrent ? accentColor : primaryText,
+        isCurrent,
+        thumbGlyph: isCurrent ? '▶' : '♪',
+      };
+    });
+  });
 
   constructor() {
     effect(() => {
@@ -270,6 +291,28 @@ export class MobilePlaylistsComponent implements OnInit, OnDestroy {
       animateRowTap(event);
     }
     this.state.handleTrackTap(this.playlistTracks(), track, event);
+  }
+
+  onPlaylistItemTap(event: NsCollectionItemTapEventData<EntityRowCollectionItem>): void {
+    const pl = this.state.playlists()[event?.index ?? -1];
+    if (pl) {
+      void this.openPlaylist(pl);
+    }
+  }
+
+  onPlaylistTrackTap(event: NsCollectionItemTapEventData<TrackRowCollectionItem>): void {
+    const track = this.playlistTracks()[event?.index ?? -1];
+    if (track) {
+      this.playTrack(track);
+    }
+  }
+
+  onPlaylistTrackAction(event: NsCollectionItemActionEventData<TrackRowCollectionItem>): void {
+    if (event?.action !== 'more') return;
+    const track = this.playlistTracks()[event?.index ?? -1];
+    if (track) {
+      this.openTrackMenu(track);
+    }
   }
 
   openTrackMenu(track: TrackModel, event?: any): void {

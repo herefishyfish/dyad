@@ -1,13 +1,22 @@
 import { ChangeDetectionStrategy, Component, NO_ERRORS_SCHEMA, computed, inject } from '@angular/core';
+import {
+  NsCollectionItemActionEventData,
+  NsCollectionItemTapEventData,
+} from '@nativescript/core';
 import { Album, Artist, TrackModel } from '@dyad/core';
-import { DpIconComponent, DpPlaybackIndicatorComponent } from '@dyad/ui';
+import { DpIconComponent } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
+import {
+  SearchResultCollectionItem,
+  buildSearchResultTemplates,
+  toCollectionHexColor,
+} from './mobile-collection-templates';
 import { animateRowTap, animateTapBounce } from './mobile-motion';
 
 @Component({
   selector: 'dp-mobile-search',
   standalone: true,
-  imports: [DpIconComponent, DpPlaybackIndicatorComponent],
+  imports: [DpIconComponent],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -27,9 +36,9 @@ import { animateRowTap, animateTapBounce } from './mobile-motion';
         />
       </div>
 
-      <scroll class="m-scroll-fill">
-        <div class="m-scroll-inner">
-          @if (!hasQuery()) {
+      @if (!hasQuery()) {
+        <scroll class="m-scroll-fill">
+          <div class="m-scroll-inner">
             <div class="m-empty-state">
               <div
                 class="m-empty-circle"
@@ -43,7 +52,11 @@ import { animateRowTap, animateTapBounce } from './mobile-motion';
                 Type to filter {{ state.tracks().length }} tracks, {{ state.albums().length }} albums, and {{ state.artists().length }} artists.
               </span>
             </div>
-          } @else if (totalHits() === 0) {
+          </div>
+        </scroll>
+      } @else if (totalHits() === 0) {
+        <scroll class="m-scroll-fill">
+          <div class="m-scroll-inner">
             <div class="m-empty-state">
               <div
                 class="m-empty-circle"
@@ -55,90 +68,23 @@ import { animateRowTap, animateTapBounce } from './mobile-motion';
               <span class="m-empty-title" [style.color]="state.primaryText()">No results found</span>
               <span class="m-empty-sub" [style.color]="state.secondaryText()">Try another artist, album, or song title.</span>
             </div>
-          } @else {
-            @if (results().artists.length > 0) {
-              <span class="m-section-label" [style.color]="state.mutedText()">ARTISTS ({{ results().artists.length }})</span>
-              @for (artist of results().artists.slice(0, 8); track artist.name) {
-                <div class="dp-btn m-entity-row" (tap)="playArtist(artist, $event)">
-                  <div
-                    class="m-avatar"
-                    [style.backgroundColor]="state.colorForKey(artist.name)"
-                    [style.borderColor]="state.borderColor()"
-                  >
-                    <span class="m-avatar-text">{{ artist.displayName.slice(0, 1).toUpperCase() }}</span>
-                  </div>
-                  <div class="m-track-info">
-                    <span class="m-row-title" [style.color]="state.primaryText()">{{ artist.displayName }}</span>
-                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ artist.trackCount || 0 }} tracks</span>
-                  </div>
-                  <dp-icon name="las la-play" [size]="16" [color]="state.accentColor()" />
-                </div>
-              }
-            }
-
-            @if (results().albums.length > 0) {
-              <span class="m-section-label" [style.color]="state.mutedText()">ALBUMS ({{ results().albums.length }})</span>
-              @for (album of results().albums.slice(0, 8); track album.albumKey) {
-                <div class="dp-btn m-entity-row" (tap)="playAlbum(album, $event)">
-                  <div
-                    class="m-track-thumb"
-                    [style.backgroundColor]="state.colorForKey(album.albumKey)"
-                    [style.borderColor]="state.borderColor()"
-                  >
-                    @if (album.artworkId) {
-                      <img class="m-mini-img" [src]="album.artworkId" />
-                    } @else {
-                      <dp-icon name="las la-compact-disc" [size]="18" color="#ffffff" />
-                    }
-                  </div>
-                  <div class="m-track-info">
-                    <span class="m-row-title" [style.color]="state.primaryText()">{{ album.albumTitle }}</span>
-                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ album.albumArtists.join(', ') }}</span>
-                  </div>
-                  <dp-icon name="las la-play" [size]="16" [color]="state.accentColor()" />
-                </div>
-              }
-            }
-
-            @if (results().tracks.length > 0) {
-              <span class="m-section-label" [style.color]="state.mutedText()">TRACKS ({{ results().tracks.length }})</span>
-              @for (track of results().tracks.slice(0, 30); track track.path) {
-                <div
-                  class="m-track-row"
-                  [style.backgroundColor]="isCurrentTrack(track) ? state.selectedBg() : 'transparent'"
-                >
-                  <div class="dp-btn m-track-row-main" (tap)="playTrack(track, $event)">
-                    <div
-                      class="m-track-thumb"
-                      [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)"
-                      [style.borderColor]="state.borderColor()"
-                    >
-                      @if (track.artworkId) {
-                        <img class="m-mini-img" [src]="track.artworkId" />
-                      } @else if (isCurrentTrack(track)) {
-                        <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive() && state.activeTab() === 'search'" color="#ffffff" />
-                      } @else {
-                        <dp-icon name="las la-music" [size]="16" color="#ffffff" />
-                      }
-                    </div>
-                    <div class="m-track-info">
-                      <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                      <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }} · {{ track.albumTitle }}</span>
-                    </div>
-                    @if (isCurrentTrack(track)) {
-                      <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive() && state.activeTab() === 'search'" [color]="state.accentColor()" />
-                    }
-                    <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
-                  </div>
-                  <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
-                    <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
-                  </div>
-                </div>
-              }
-            }
-          }
+          </div>
+        </scroll>
+      } @else {
+        <div class="m-list-fill">
+          <NsCollectionView
+            class="m-collection-fill"
+            [templates]="searchTemplates()"
+            [items]="searchItems()"
+            [spanCount]="1"
+            [itemSpacing]="0"
+            [contentInsetBottom]="16"
+            [backgroundColor]="'#00000000'"
+            (itemTap)="onSearchItemTap($event)"
+            (itemAction)="onSearchItemAction($event)"
+          />
         </div>
-      </scroll>
+      }
     </div>
   `,
 })
@@ -153,9 +99,98 @@ export class MobileSearchComponent {
   });
   readonly currentTrackPath = computed(() => this.state.playback.state().currentTrack?.path ?? '');
 
-  isCurrentTrack(track: TrackModel): boolean {
-    return this.currentTrackPath() === track.path;
-  }
+  readonly searchTemplates = computed(() =>
+    buildSearchResultTemplates(this.state.collectionThemeColors())
+  );
+
+  readonly searchItems = computed<readonly SearchResultCollectionItem[]>(() => {
+    const r = this.results();
+    const out: SearchResultCollectionItem[] = [];
+    const activePath = this.currentTrackPath();
+    const selectedBg = toCollectionHexColor(this.state.selectedBg(), '#267c3aed');
+    const accentColor = toCollectionHexColor(this.state.accentColor(), '#7c3aed');
+    const primaryText = toCollectionHexColor(this.state.primaryText(), '#f4f6fb');
+
+    if (r.artists.length > 0) {
+      out.push({
+        _template: 'header',
+        kind: 'header',
+        indexInKind: -1,
+        title: `ARTISTS (${r.artists.length})`,
+      });
+      const artists = r.artists.slice(0, 8);
+      for (let i = 0; i < artists.length; i++) {
+        const artist = artists[i];
+        out.push({
+          _template: 'artist',
+          kind: 'artist',
+          indexInKind: i,
+          title: artist.displayName,
+          subtitle: `${artist.trackCount || 0} tracks`,
+          badgeText: artist.displayName.slice(0, 1).toUpperCase(),
+          badgeColor: this.state.colorForKey(artist.name),
+        });
+      }
+    }
+
+    if (r.albums.length > 0) {
+      out.push({
+        _template: 'header',
+        kind: 'header',
+        indexInKind: -1,
+        title: `ALBUMS (${r.albums.length})`,
+      });
+      const albums = r.albums.slice(0, 8);
+      for (let i = 0; i < albums.length; i++) {
+        const album = albums[i];
+        const hasArtwork = Boolean(album.artworkId);
+        out.push({
+          _template: 'album',
+          kind: 'album',
+          indexInKind: i,
+          title: album.albumTitle,
+          subtitle: album.albumArtists.join(', '),
+          artworkSrc: album.artworkId || '',
+          hasArtwork,
+          noArtwork: !hasArtwork,
+          fallbackColor: this.state.colorForKey(album.albumKey),
+        });
+      }
+    }
+
+    if (r.tracks.length > 0) {
+      out.push({
+        _template: 'header',
+        kind: 'header',
+        indexInKind: -1,
+        title: `TRACKS (${r.tracks.length})`,
+      });
+      const tracks = r.tracks.slice(0, 50);
+      for (let i = 0; i < tracks.length; i++) {
+        const track = tracks[i];
+        const isCurrent = activePath === track.path;
+        const hasArtwork = Boolean(track.artworkId);
+        out.push({
+          _template: 'track',
+          kind: 'track',
+          indexInKind: i,
+          title: track.title,
+          subtitle: `${track.artists.join(', ')} · ${track.albumTitle}`,
+          duration: this.state.formatDuration(track.durationInSeconds),
+          artworkSrc: track.artworkId || '',
+          hasArtwork,
+          noArtwork: !hasArtwork,
+          fallbackColor: this.state.colorForKey(track.albumKey || track.title),
+          rowBg: isCurrent ? selectedBg : '#00000000',
+          titleColor: isCurrent ? accentColor : primaryText,
+          isCurrent,
+          thumbGlyph: isCurrent ? '▶' : '♪',
+        });
+      }
+    }
+
+    return out;
+  });
 
   onSearchTextChange(args: any): void {
     const next = String(args?.value ?? args?.object?.text ?? '');
@@ -170,6 +205,30 @@ export class MobileSearchComponent {
     } catch {
       // Ignore outside native runtime
     }
+  }
+
+  onSearchItemTap(event: NsCollectionItemTapEventData<SearchResultCollectionItem>): void {
+    const entry = this.searchItems()[event?.index ?? -1];
+    if (!entry || entry.kind === 'header') return;
+    const r = this.results();
+    if (entry.kind === 'artist') {
+      const artist = r.artists[entry.indexInKind];
+      if (artist) this.playArtist(artist);
+    } else if (entry.kind === 'album') {
+      const album = r.albums[entry.indexInKind];
+      if (album) this.playAlbum(album);
+    } else if (entry.kind === 'track') {
+      const track = r.tracks[entry.indexInKind];
+      if (track) this.playTrack(track);
+    }
+  }
+
+  onSearchItemAction(event: NsCollectionItemActionEventData<SearchResultCollectionItem>): void {
+    if (event?.action !== 'more') return;
+    const entry = this.searchItems()[event?.index ?? -1];
+    if (!entry || entry.kind !== 'track') return;
+    const track = this.results().tracks[entry.indexInKind];
+    if (track) this.openTrackMenu(track);
   }
 
   playArtist(artist: Artist, event?: unknown): void {

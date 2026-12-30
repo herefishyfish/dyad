@@ -11,7 +11,11 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { isAndroid } from '@nativescript/core';
+import {
+  NsCollectionItemActionEventData,
+  NsCollectionItemTapEventData,
+  isAndroid,
+} from '@nativescript/core';
 import { LoopMode, LyricsParser, TrackModel } from '@dyad/core';
 import {
   DYAD_MOTION_DURATION,
@@ -19,11 +23,14 @@ import {
   DpDrawerComponent,
   DpIconComponent,
   DpLoveComponent,
-  DpPlaybackIndicatorComponent,
-  DpVirtualListComponent,
   DpWaveProgressComponent,
 } from '@dyad/ui';
 import { MobileAppStateService } from './mobile-app-state.service';
+import {
+  TrackRowCollectionItem,
+  buildTrackRowTemplates,
+  toCollectionHexColor,
+} from './mobile-collection-templates';
 import {
   animateCrossfadeScaleIn,
   animateRowTap,
@@ -48,8 +55,6 @@ import {
     DpWaveProgressComponent,
     DpLoveComponent,
     DpDrawerComponent,
-    DpVirtualListComponent,
-    DpPlaybackIndicatorComponent,
   ],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -288,39 +293,18 @@ import {
         >
           @if (state.queueOpen()) {
             <div class="m-list-fill">
-              <dp-virtual-list [items]="queue()" [itemHeight]="62" [trackBy]="trackByPath">
-                <ng-template let-track>
-                  <div
-                    class="m-track-row"
-                    [style.backgroundColor]="currentTrack()?.path === track.path ? state.selectedBg() : 'transparent'"
-                  >
-                    <div class="dp-btn m-track-row-main" (tap)="playQueued(track, $event)">
-                      <div
-                        class="m-track-thumb"
-                        [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)"
-                        [style.borderColor]="state.borderColor()"
-                      >
-                        @if (track.artworkId) {
-                          <img class="m-mini-img" [src]="track.artworkId" />
-                        } @else {
-                          <dp-icon name="las la-music" [size]="16" color="#ffffff" />
-                        }
-                      </div>
-                      <div class="m-track-info">
-                        <span class="m-row-title" [style.color]="currentTrack()?.path === track.path ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                        <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
-                      </div>
-                      @if (currentTrack()?.path === track.path) {
-                        <dp-playback-indicator [playing]="canPause() && state.queueOpen()" [color]="state.accentColor()" />
-                      }
-                      <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
-                    </div>
-                    <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
-                      <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
-                    </div>
-                  </div>
-                </ng-template>
-              </dp-virtual-list>
+              <NsCollectionView
+                class="m-collection-fill"
+                [templates]="queueTemplates()"
+                [items]="queueItems()"
+                [rowHeight]="62"
+                [spanCount]="1"
+                [itemSpacing]="0"
+                [contentInsetBottom]="12"
+                [backgroundColor]="'#00000000'"
+                (itemTap)="onQueueItemTap($event)"
+                (itemAction)="onQueueItemAction($event)"
+              />
             </div>
           }
         </dp-drawer>
@@ -403,6 +387,38 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
   readonly loopIcon = computed(() =>
     this.loopMode() === LoopMode.One ? 'las la-redo-alt' : 'las la-sync'
   );
+
+  readonly queueTemplates = computed(() =>
+    buildTrackRowTemplates(this.state.collectionThemeColors(), 62)
+  );
+
+  readonly queueItems = computed<readonly TrackRowCollectionItem[]>(() => {
+    if (!this.state.queueOpen()) {
+      return [];
+    }
+    const activePath = this.currentTrack()?.path ?? '';
+    const selectedBg = toCollectionHexColor(this.state.selectedBg(), '#267c3aed');
+    const accentColor = toCollectionHexColor(this.state.accentColor(), '#7c3aed');
+    const primaryText = toCollectionHexColor(this.state.primaryText(), '#f4f6fb');
+    return this.queue().map((track) => {
+      const isCurrent = activePath === track.path;
+      const hasArtwork = Boolean(track.artworkId);
+      return {
+        path: track.path,
+        title: track.title,
+        subtitle: track.artists.join(', '),
+        duration: this.state.formatDuration(track.durationInSeconds),
+        artworkSrc: track.artworkId || '',
+        hasArtwork,
+        noArtwork: !hasArtwork,
+        fallbackColor: toCollectionHexColor(this.state.colorForKey(track.albumKey || track.title), '#7c3aed'),
+        rowBg: isCurrent ? selectedBg : '#00000000',
+        titleColor: isCurrent ? accentColor : primaryText,
+        isCurrent,
+        thumbGlyph: isCurrent ? '▶' : '♪',
+      };
+    });
+  });
 
   constructor() {
     // Lazy-mount Now Playing overlay on first open and keep mounted across reopens for 90Hz instant reopen
@@ -798,6 +814,21 @@ export class MobileNowPlayingSheetComponent implements OnInit, OnDestroy {
     event?.stopPropagation?.();
     animateTapBounce(event);
     this.state.openTrackMenu(track);
+  }
+
+  onQueueItemTap(event: NsCollectionItemTapEventData<TrackRowCollectionItem>): void {
+    const track = this.queue()[event?.index ?? -1];
+    if (track) {
+      this.playQueued(track);
+    }
+  }
+
+  onQueueItemAction(event: NsCollectionItemActionEventData<TrackRowCollectionItem>): void {
+    if (event?.action !== 'more') return;
+    const track = this.queue()[event?.index ?? -1];
+    if (track) {
+      this.openTrackMenu(track);
+    }
   }
 
   private resetViewTransform(el: ElementRef): void {

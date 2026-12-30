@@ -11,16 +11,29 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import {
+  NsCollectionItemActionEventData,
+  NsCollectionItemTapEventData,
+  NsCollectionScrollEventData,
+} from '@nativescript/core';
 import { Album, Artist, Genre, TrackModel } from '@dyad/core';
 import {
   DYAD_MOTION_DURATION,
   DYAD_MOTION_GESTURE,
   DpIconComponent,
-  DpPlaybackIndicatorComponent,
-  DpVirtualGridComponent,
-  DpVirtualListComponent,
 } from '@dyad/ui';
 import { MobileAppStateService, MobileLibrarySegment } from './mobile-app-state.service';
+import {
+  AlbumGridCollectionItem,
+  EntityRowCollectionItem,
+  NumberedTrackRowCollectionItem,
+  TrackRowCollectionItem,
+  buildAlbumGridTemplates,
+  buildEntityRowTemplates,
+  buildNumberedTrackRowTemplates,
+  buildTrackRowTemplates,
+  toCollectionHexColor,
+} from './mobile-collection-templates';
 import {
   ScreenRect,
   animatePillIndicatorIn,
@@ -34,12 +47,7 @@ import {
 @Component({
   selector: 'dp-mobile-library',
   standalone: true,
-  imports: [
-    DpIconComponent,
-    DpPlaybackIndicatorComponent,
-    DpVirtualListComponent,
-    DpVirtualGridComponent,
-  ],
+  imports: [DpIconComponent],
   schemas: [NO_ERRORS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -129,30 +137,18 @@ import {
         </div>
 
         <div class="m-list-fill" #drillTrackList>
-          <dp-virtual-list [items]="drillTracks()" [itemHeight]="62" [trackBy]="trackByPath">
-            <ng-template let-track>
-              <div
-                class="m-track-row"
-                [style.backgroundColor]="isCurrentTrack(track) ? state.selectedBg() : 'transparent'"
-              >
-                <div class="dp-btn m-track-row-main" (tap)="playTrack(drillTracks(), track, $event)">
-                  @if (isCurrentTrack(track)) {
-                    <dp-playback-indicator [playing]="state.isBackgroundPlaybackIndicatorActive()" [color]="state.accentColor()" />
-                  } @else {
-                    <span class="m-track-num" [style.color]="state.mutedText()">{{ track.trackNumber || '•' }}</span>
-                  }
-                  <div class="m-track-info">
-                    <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                    <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }}</span>
-                  </div>
-                  <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
-                </div>
-                <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
-                  <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
-                </div>
-              </div>
-            </ng-template>
-          </dp-virtual-list>
+          <NsCollectionView
+            class="m-collection-fill"
+            [templates]="numberedTrackTemplates()"
+            [items]="drillTrackItems()"
+            [rowHeight]="62"
+            [spanCount]="1"
+            [itemSpacing]="0"
+            [contentInsetBottom]="12"
+            [backgroundColor]="'#00000000'"
+            (itemTap)="onDrillTrackTap($event)"
+            (itemAction)="onDrillTrackAction($event)"
+          />
         </div>
       } @else if (state.tracks().length === 0) {
         <!-- Empty Library State -->
@@ -201,51 +197,26 @@ import {
           </div>
         }
 
-        <!-- Active Library Segment (lazy-mounted once per visited segment, toggled via display:none for <5ms switches) -->
+        <!-- Active Library Segment (lazy-mounted once per visited segment, native RecyclerView NsCollectionView) -->
         <div class="m-list-fill" #segmentContent (pan)="onLibraryPan($event)">
           @if (visitedAlbums()) {
             <div
-              class="m-list-fill m-grid-pad"
+              class="m-list-fill m-grid-pad-x"
               [style.display]="state.librarySegment() === 'albums' ? 'flex' : 'none'"
             >
-              <dp-virtual-grid
-                [items]="state.albums()"
-                [itemWidth]="state.albumCardWidth()"
-                [itemHeight]="state.albumCardHeight()"
-                [gap]="12"
-                [overscanRows]="2"
-                [viewportWidth]="state.screenWidthDip() - 24"
-                [viewportHeight]="state.listViewportHeightDip()"
-                [trackBy]="trackByAlbumKey"
-                (scrolled)="onListScrolled($event)"
-              >
-                <ng-template let-album>
-                  <div
-                    class="dp-btn m-album-card"
-                    [style.backgroundColor]="state.surface2()"
-                    [style.borderColor]="state.borderColor()"
-                    (tap)="openAlbum(album, albumArt, $event)"
-                  >
-                    <div
-                      #albumArt
-                      class="m-album-art"
-                      [style.height]="state.albumCardWidth() - 16"
-                      [style.backgroundColor]="state.colorForKey(album.albumKey)"
-                      [style.borderColor]="state.borderColor()"
-                    >
-                      @if (album.artworkId) {
-                        <img class="m-album-img" [src]="album.artworkId" />
-                      } @else {
-                        <dp-icon name="las la-compact-disc" [size]="42" color="#ffffff" />
-                      }
-                    </div>
-                    <span class="m-card-title" [style.color]="state.primaryText()">{{ album.albumTitle }}</span>
-                    <span class="m-card-sub" [style.color]="state.secondaryText()">
-                      {{ album.albumArtists.join(', ') }}{{ album.year ? ' · ' + album.year : '' }}
-                    </span>
-                  </div>
-                </ng-template>
-              </dp-virtual-grid>
+              <NsCollectionView
+                class="m-collection-fill"
+                [templates]="albumTemplates()"
+                [items]="albumItems()"
+                [spanCount]="state.albumColumns()"
+                [itemSpacing]="12"
+                [rowHeight]="state.albumCardHeight()"
+                [contentInsetTop]="12"
+                [contentInsetBottom]="16"
+                [backgroundColor]="'#00000000'"
+                (itemTap)="onAlbumItemTap($event)"
+                (scroll)="onCollectionScroll($event)"
+              />
             </div>
           }
 
@@ -254,32 +225,18 @@ import {
               class="m-list-fill"
               [style.display]="state.librarySegment() === 'artists' ? 'flex' : 'none'"
             >
-              <dp-virtual-list
-                [items]="state.artists()"
-                [itemHeight]="64"
-                [overscan]="3"
-                [viewportHeight]="state.listViewportHeightDip()"
-                [trackBy]="trackByArtistName"
-                (scrolled)="onListScrolled($event)"
-              >
-                <ng-template let-artist>
-                  <div class="dp-btn m-entity-row" (tap)="openArtist(artist, artistAvatar, $event)">
-                    <div
-                      #artistAvatar
-                      class="m-avatar"
-                      [style.backgroundColor]="state.colorForKey(artist.name)"
-                      [style.borderColor]="state.borderColor()"
-                    >
-                      <span class="m-avatar-text">{{ artist.displayName.slice(0, 1).toUpperCase() }}</span>
-                    </div>
-                    <div class="m-track-info">
-                      <span class="m-row-title" [style.color]="state.primaryText()">{{ artist.displayName }}</span>
-                      <span class="m-row-sub" [style.color]="state.secondaryText()">{{ artist.trackCount || 0 }} tracks</span>
-                    </div>
-                    <dp-icon name="las la-angle-right" [size]="16" [color]="state.mutedText()" />
-                  </div>
-                </ng-template>
-              </dp-virtual-list>
+              <NsCollectionView
+                class="m-collection-fill"
+                [templates]="artistTemplates()"
+                [items]="artistItems()"
+                [rowHeight]="64"
+                [spanCount]="1"
+                [itemSpacing]="0"
+                [contentInsetBottom]="12"
+                [backgroundColor]="'#00000000'"
+                (itemTap)="onArtistItemTap($event)"
+                (scroll)="onCollectionScroll($event)"
+              />
             </div>
           }
 
@@ -303,48 +260,19 @@ import {
                 />
               </div>
               <div class="m-list-fill">
-                <dp-virtual-list
-                  [items]="state.tracks()"
-                  [itemHeight]="62"
-                  [overscan]="3"
-                  [viewportHeight]="state.listViewportHeightDip()"
-                  [trackBy]="trackByPath"
-                  (scrolled)="onListScrolled($event)"
-                >
-                  <ng-template let-track>
-                    <div
-                      class="m-track-row"
-                      [style.backgroundColor]="isCurrentTrack(track) ? state.selectedBg() : 'transparent'"
-                    >
-                      <div class="dp-btn m-track-row-main" (tap)="playTrack(state.tracks(), track, $event)">
-                        <div
-                          class="m-track-thumb"
-                          [style.backgroundColor]="state.colorForKey(track.albumKey || track.title)"
-                          [style.borderColor]="state.borderColor()"
-                        >
-                          @if (track.artworkId) {
-                            <img class="m-mini-img" [src]="track.artworkId" />
-                          } @else if (isCurrentTrack(track)) {
-                            <dp-playback-indicator [playing]="tracksIndicatorActive()" color="#ffffff" />
-                          } @else {
-                            <dp-icon name="las la-music" [size]="16" color="#ffffff" />
-                          }
-                        </div>
-                        <div class="m-track-info">
-                          <span class="m-row-title" [style.color]="isCurrentTrack(track) ? state.accentColor() : state.primaryText()">{{ track.title }}</span>
-                          <span class="m-row-sub" [style.color]="state.secondaryText()">{{ track.artists.join(', ') }} · {{ track.albumTitle }}</span>
-                        </div>
-                        @if (isCurrentTrack(track)) {
-                          <dp-playback-indicator [playing]="tracksIndicatorActive()" [color]="state.accentColor()" />
-                        }
-                        <span class="m-row-dur" [style.color]="state.secondaryText()">{{ state.formatDuration(track.durationInSeconds) }}</span>
-                      </div>
-                      <div class="dp-btn m-track-more-btn" (tap)="openTrackMenu(track, $event)">
-                        <dp-icon name="las la-ellipsis-v" [size]="18" [color]="state.secondaryText()" />
-                      </div>
-                    </div>
-                  </ng-template>
-                </dp-virtual-list>
+                <NsCollectionView
+                  class="m-collection-fill"
+                  [templates]="trackTemplates()"
+                  [items]="trackItems()"
+                  [rowHeight]="62"
+                  [spanCount]="1"
+                  [itemSpacing]="0"
+                  [contentInsetBottom]="12"
+                  [backgroundColor]="'#00000000'"
+                  (itemTap)="onTrackItemTap($event)"
+                  (itemAction)="onTrackItemAction($event)"
+                  (scroll)="onCollectionScroll($event)"
+                />
               </div>
             </div>
           }
@@ -354,32 +282,18 @@ import {
               class="m-list-fill"
               [style.display]="state.librarySegment() === 'genres' ? 'flex' : 'none'"
             >
-              <dp-virtual-list
-                [items]="state.genres()"
-                [itemHeight]="60"
-                [overscan]="3"
-                [viewportHeight]="state.listViewportHeightDip()"
-                [trackBy]="trackByGenreName"
-                (scrolled)="onListScrolled($event)"
-              >
-                <ng-template let-genre>
-                  <div class="dp-btn m-entity-row" (tap)="openGenre(genre, genreBadge, $event)">
-                    <div
-                      #genreBadge
-                      class="m-genre-badge"
-                      [style.backgroundColor]="state.colorForKey(genre.name)"
-                      [style.borderColor]="state.borderColor()"
-                    >
-                      <dp-icon name="las la-guitar" [size]="18" color="#ffffff" />
-                    </div>
-                    <div class="m-track-info">
-                      <span class="m-row-title" [style.color]="state.primaryText()">{{ genre.displayName }}</span>
-                      <span class="m-row-sub" [style.color]="state.secondaryText()">{{ genre.trackCount || 0 }} tracks</span>
-                    </div>
-                    <dp-icon name="las la-angle-right" [size]="16" [color]="state.mutedText()" />
-                  </div>
-                </ng-template>
-              </dp-virtual-list>
+              <NsCollectionView
+                class="m-collection-fill"
+                [templates]="genreTemplates()"
+                [items]="genreItems()"
+                [rowHeight]="60"
+                [spanCount]="1"
+                [itemSpacing]="0"
+                [contentInsetBottom]="12"
+                [backgroundColor]="'#00000000'"
+                (itemTap)="onGenreItemTap($event)"
+                (scroll)="onCollectionScroll($event)"
+              />
             </div>
           }
         </div>
@@ -424,12 +338,121 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
   readonly visitedArtists = signal<boolean>(false);
   readonly visitedTracks = signal<boolean>(false);
   readonly visitedGenres = signal<boolean>(false);
-  readonly tracksIndicatorActive = computed(
-    () =>
-      this.state.isBackgroundPlaybackIndicatorActive() &&
-      this.state.activeTab() === 'library' &&
-      this.state.librarySegment() === 'tracks'
+
+  // Native RecyclerView (`NsCollectionView`) declarative templates (rebuilt only on theme/size changes)
+  readonly albumTemplates = computed(() =>
+    buildAlbumGridTemplates(
+      this.state.collectionThemeColors(),
+      Math.max(80, this.state.albumCardWidth() - 16),
+      this.state.albumCardHeight()
+    )
   );
+  readonly artistTemplates = computed(() =>
+    buildEntityRowTemplates(this.state.collectionThemeColors(), {
+      rowHeight: 64,
+      badgeSize: 44,
+      badgeRadius: 22,
+      badgeFontSize: 17,
+    })
+  );
+  readonly genreTemplates = computed(() =>
+    buildEntityRowTemplates(this.state.collectionThemeColors(), {
+      rowHeight: 60,
+      badgeSize: 42,
+      badgeRadius: 10,
+      badgeFontSize: 18,
+    })
+  );
+  readonly trackTemplates = computed(() =>
+    buildTrackRowTemplates(this.state.collectionThemeColors(), 62)
+  );
+  readonly numberedTrackTemplates = computed(() =>
+    buildNumberedTrackRowTemplates(this.state.collectionThemeColors(), 62)
+  );
+
+  // Flat JSON-serializable collection items for zero-JNI 90Hz RecyclerView scrolling
+  readonly albumItems = computed<readonly AlbumGridCollectionItem[]>(() =>
+    this.state.albums().map((album) => {
+      const hasArtwork = Boolean(album.artworkId);
+      const artistsText = album.albumArtists.join(', ');
+      return {
+        key: album.albumKey,
+        title: album.albumTitle,
+        subtitle: album.year ? `${artistsText} · ${album.year}` : artistsText,
+        artworkSrc: album.artworkId || '',
+        hasArtwork,
+        noArtwork: !hasArtwork,
+        fallbackColor: this.state.colorForKey(album.albumKey),
+      };
+    })
+  );
+
+  readonly artistItems = computed<readonly EntityRowCollectionItem[]>(() =>
+    this.state.artists().map((artist) => ({
+      key: artist.name,
+      title: artist.displayName,
+      subtitle: `${artist.trackCount || 0} tracks`,
+      badgeText: artist.displayName.slice(0, 1).toUpperCase(),
+      badgeColor: this.state.colorForKey(artist.name),
+    }))
+  );
+
+  readonly genreItems = computed<readonly EntityRowCollectionItem[]>(() =>
+    this.state.genres().map((genre) => ({
+      key: genre.name,
+      title: genre.displayName,
+      subtitle: `${genre.trackCount || 0} tracks`,
+      badgeText: '♫',
+      badgeColor: this.state.colorForKey(genre.name),
+    }))
+  );
+
+  readonly trackItems = computed<readonly TrackRowCollectionItem[]>(() => {
+    const activePath = this.currentTrackPath();
+    const selectedBg = toCollectionHexColor(this.state.selectedBg(), '#267c3aed');
+    const accentColor = toCollectionHexColor(this.state.accentColor(), '#7c3aed');
+    const primaryText = toCollectionHexColor(this.state.primaryText(), '#f4f6fb');
+    return this.state.tracks().map((track) => {
+      const isCurrent = activePath === track.path;
+      const hasArtwork = Boolean(track.artworkId);
+      return {
+        path: track.path,
+        title: track.title,
+        subtitle: `${track.artists.join(', ')} · ${track.albumTitle}`,
+        duration: this.state.formatDuration(track.durationInSeconds),
+        artworkSrc: track.artworkId || '',
+        hasArtwork,
+        noArtwork: !hasArtwork,
+        fallbackColor: toCollectionHexColor(this.state.colorForKey(track.albumKey || track.title), '#7c3aed'),
+        rowBg: isCurrent ? selectedBg : '#00000000',
+        titleColor: isCurrent ? accentColor : primaryText,
+        isCurrent,
+        thumbGlyph: isCurrent ? '▶' : '♪',
+      };
+    });
+  });
+
+  readonly drillTrackItems = computed<readonly NumberedTrackRowCollectionItem[]>(() => {
+    const activePath = this.currentTrackPath();
+    const selectedBg = toCollectionHexColor(this.state.selectedBg(), '#267c3aed');
+    const accentColor = toCollectionHexColor(this.state.accentColor(), '#7c3aed');
+    const primaryText = toCollectionHexColor(this.state.primaryText(), '#f4f6fb');
+    const mutedText = toCollectionHexColor(this.state.mutedText(), '#7b8498');
+    return this.drillTracks().map((track) => {
+      const isCurrent = activePath === track.path;
+      return {
+        path: track.path,
+        title: track.title,
+        subtitle: track.artists.join(', '),
+        duration: this.state.formatDuration(track.durationInSeconds),
+        trackNum: isCurrent ? '▶' : String(track.trackNumber || '•'),
+        numColor: isCurrent ? accentColor : mutedText,
+        rowBg: isCurrent ? selectedBg : '#00000000',
+        titleColor: isCurrent ? accentColor : primaryText,
+        isCurrent,
+      };
+    });
+  });
 
   constructor() {
     // Shared-element hero FLIP into drill-down header + slide-fade track list
@@ -572,6 +595,63 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
     event?.stopPropagation?.();
     animateTapBounce(event);
     this.state.openTrackMenu(track);
+  }
+
+  onCollectionScroll(event: NsCollectionScrollEventData<unknown>): void {
+    this.onListScrolled(event?.offsetY ?? 0);
+  }
+
+  onAlbumItemTap(event: NsCollectionItemTapEventData<AlbumGridCollectionItem>): void {
+    const album = this.state.albums()[event?.index ?? -1];
+    if (album) {
+      this.openAlbum(album);
+    }
+  }
+
+  onArtistItemTap(event: NsCollectionItemTapEventData<EntityRowCollectionItem>): void {
+    const artist = this.state.artists()[event?.index ?? -1];
+    if (artist) {
+      this.openArtist(artist);
+    }
+  }
+
+  onGenreItemTap(event: NsCollectionItemTapEventData<EntityRowCollectionItem>): void {
+    const genre = this.state.genres()[event?.index ?? -1];
+    if (genre) {
+      this.openGenre(genre);
+    }
+  }
+
+  onTrackItemTap(event: NsCollectionItemTapEventData<TrackRowCollectionItem>): void {
+    const list = this.state.tracks();
+    const track = list[event?.index ?? -1];
+    if (track) {
+      this.playTrack(list, track);
+    }
+  }
+
+  onTrackItemAction(event: NsCollectionItemActionEventData<TrackRowCollectionItem>): void {
+    if (event?.action !== 'more') return;
+    const track = this.state.tracks()[event?.index ?? -1];
+    if (track) {
+      this.openTrackMenu(track);
+    }
+  }
+
+  onDrillTrackTap(event: NsCollectionItemTapEventData<NumberedTrackRowCollectionItem>): void {
+    const list = this.drillTracks();
+    const track = list[event?.index ?? -1];
+    if (track) {
+      this.playTrack(list, track);
+    }
+  }
+
+  onDrillTrackAction(event: NsCollectionItemActionEventData<NumberedTrackRowCollectionItem>): void {
+    if (event?.action !== 'more') return;
+    const track = this.drillTracks()[event?.index ?? -1];
+    if (track) {
+      this.openTrackMenu(track);
+    }
   }
 
   onListScrolled(scrollTop: number): void {

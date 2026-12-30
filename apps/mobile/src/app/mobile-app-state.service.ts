@@ -5,6 +5,7 @@ import {
   initAndroidRustContext,
   isAndroidRustJniAvailable,
 } from '../adapters/mobile-rust-jni';
+import { MobileCollectionThemeColors, toCollectionHexColor } from './mobile-collection-templates';
 import { ScreenRect, measureNativeRect } from './mobile-motion';
 import { showMobileSnackbar } from './mobile-snackbar';
 import {
@@ -134,17 +135,30 @@ export class MobileAppStateService {
     Math.max(360, this.screenHeightDip() - 250)
   );
 
+  readonly albumColumns = computed<number>(() => {
+    const avail = Math.max(300, this.screenWidthDip() - 24);
+    return avail >= 600 ? 3 : 2;
+  });
   readonly albumCardWidth = computed<number>(() => {
     const horizontalPad = 24;
     const gap = 12;
     const avail = Math.max(300, this.screenWidthDip() - horizontalPad);
-    const cols = avail >= 600 ? 3 : 2;
+    const cols = this.albumColumns();
     return Math.floor((avail - gap * (cols - 1)) / cols);
   });
   readonly albumCardHeight = computed<number>(() => this.albumCardWidth() + 58);
   readonly nowPlayingArtSize = computed<number>(() =>
     Math.max(220, Math.min(320, Math.floor(this.screenWidthDip() - 56)))
   );
+  readonly collectionThemeColors = computed<MobileCollectionThemeColors>(() => ({
+    surface2: toCollectionHexColor(this.surface2(), '#181a22'),
+    borderColor: toCollectionHexColor(this.borderColor(), '#26ffffff'),
+    primaryText: toCollectionHexColor(this.primaryText(), '#f4f6fb'),
+    secondaryText: toCollectionHexColor(this.secondaryText(), '#9aa3b5'),
+    mutedText: toCollectionHexColor(this.mutedText(), '#7b8498'),
+    accentColor: toCollectionHexColor(this.accentColor(), '#7c3aed'),
+    accentSoft: toCollectionHexColor(this.accentSoft(), '#2e7c3aed'),
+  }));
 
   private libraryBackHandler: (() => boolean) | null = null;
   private playlistBackHandler: (() => boolean) | null = null;

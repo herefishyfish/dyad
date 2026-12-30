@@ -164,6 +164,17 @@ dp-mobile-remote-sheet {
   min-height: 0;
 }
 
+.m-collection-fill {
+  width: 100%;
+  height: 100%;
+  flex-grow: 1;
+  min-height: 0;
+}
+
+.m-grid-pad-x {
+  padding: 0 12;
+}
+
 .m-grid-pad {
   padding: 12 12 8 12;
 }
