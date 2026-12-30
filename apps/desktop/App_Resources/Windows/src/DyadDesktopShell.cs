@@ -414,8 +414,11 @@ namespace Dyad.Native
                 }
             }
             HookKeyboardAndDrop(fe);
-            InitializeSmtc();
-            InitializeTaskbarList();
+            if (!IsSelfTestMode)
+            {
+                InitializeSmtc();
+                InitializeTaskbarList();
+            }
 
             DyadLogger.Info($"Attached to visible WinUI 3 window HWND=0x{hwnd.ToInt64():X}", nameof(DyadDesktopShell));
             return true;

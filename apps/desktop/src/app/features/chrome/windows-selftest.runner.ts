@@ -49,6 +49,8 @@ interface SelfTestShellBridge {
 interface MasonWinUIBackendBridge {
   DumpTreeJson?: () => string;
   SimulateEvent?: (nodeId: number, eventType: string, payloadJson: string) => boolean;
+  ScrollTo?: (nodeId: number, x: number, y: number, animated: boolean) => void;
+  GetScrollOffsetJson?: (nodeId: number) => string;
   CaptureRootPng?: (pngPath: string) => string;
 }
 
@@ -173,6 +175,35 @@ function findSearchInputNodeId(nodes: readonly MasonDumpNode[]): number {
   return anyInput?.nodeId ?? 0;
 }
 
+function findLargestVisibleScrollNodeId(nodes: readonly MasonDumpNode[]): number {
+  const byId = new Map<number, MasonDumpNode>();
+  for (const n of nodes) byId.set(n.nodeId, n);
+  let bestId = 0;
+  let bestArea = 0;
+  for (const n of nodes) {
+    if (n.opcode !== 0xa3 || !isEffectivelyVisible(byId, n)) continue;
+    const w = n.actualWidth > 0 ? n.actualWidth : n.width;
+    const h = n.actualHeight > 0 ? n.actualHeight : n.height;
+    const area = w * h;
+    if (w >= 200 && h >= 120 && area > bestArea) {
+      bestArea = area;
+      bestId = n.nodeId;
+    }
+  }
+  return bestId;
+}
+
+function readScrollOffsetY(backend: MasonWinUIBackendBridge | undefined, nodeId: number): number {
+  try {
+    const raw = backend?.GetScrollOffsetJson?.(nodeId);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { y?: number };
+    return Number(parsed.y) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 function seedDemoCollection(injector: Injector): void {
   const folderRepo = injector.get(FolderRepository, null);
   const trackRepo = injector.get(TrackRepository, null);
@@ -185,7 +216,7 @@ function seedDemoCollection(injector: Injector): void {
     return;
   }
 
-  if (trackRepo.getAllTracks().length > 0) {
+  if (trackRepo.getAllTracks().length >= 120) {
     return;
   }
 
@@ -195,7 +226,21 @@ function seedDemoCollection(injector: Injector): void {
 
   const folder = folderRepo.getFolderByPath(demoDir) ?? folderRepo.addFolder(demoDir, 1);
 
-  const demoTracks = [
+  interface SeedTrackDef {
+    fileName: string;
+    title: string;
+    artists: string[];
+    album: string;
+    genres: string[];
+    year: number;
+    trackNumber: number;
+    trackCount: number;
+    durationMs: number;
+    love: number;
+    playCount: number;
+  }
+
+  const demoTracks: SeedTrackDef[] = [
     {
       fileName: '01 - Midnight Signal.flac',
       title: 'Midnight Signal',
@@ -204,7 +249,7 @@ function seedDemoCollection(injector: Injector): void {
       genres: ['Synthwave'],
       year: 2024,
       trackNumber: 1,
-      trackCount: 2,
+      trackCount: 8,
       durationMs: 242000,
       love: 1,
       playCount: 14,
@@ -217,7 +262,7 @@ function seedDemoCollection(injector: Injector): void {
       genres: ['Synthwave'],
       year: 2024,
       trackNumber: 2,
-      trackCount: 2,
+      trackCount: 8,
       durationMs: 218000,
       love: 0,
       playCount: 9,
@@ -230,7 +275,7 @@ function seedDemoCollection(injector: Injector): void {
       genres: ['Electronic'],
       year: 2023,
       trackNumber: 1,
-      trackCount: 2,
+      trackCount: 8,
       durationMs: 196000,
       love: 1,
       playCount: 21,
@@ -243,7 +288,7 @@ function seedDemoCollection(injector: Injector): void {
       genres: ['Electronic'],
       year: 2023,
       trackNumber: 2,
-      trackCount: 2,
+      trackCount: 8,
       durationMs: 264000,
       love: 0,
       playCount: 6,
@@ -256,7 +301,7 @@ function seedDemoCollection(injector: Injector): void {
       genres: ['Ambient'],
       year: 2025,
       trackNumber: 1,
-      trackCount: 2,
+      trackCount: 8,
       durationMs: 312000,
       love: 1,
       playCount: 11,
@@ -269,12 +314,77 @@ function seedDemoCollection(injector: Injector): void {
       genres: ['Ambient'],
       year: 2025,
       trackNumber: 2,
-      trackCount: 2,
+      trackCount: 8,
       durationMs: 285000,
       love: 0,
       playCount: 4,
     },
   ];
+
+  // Expand to 128 realistic tracks across 16 albums & 8 artists for multi-page virtual scroll testing
+  const catalogAlbums: ReadonlyArray<{
+    artist: string;
+    album: string;
+    genre: string;
+    year: number;
+    ext: string;
+  }> = [
+    { artist: 'Aurora Pulse', album: 'Midnight Signal', genre: 'Synthwave', year: 2024, ext: 'flac' },
+    { artist: 'Aurora Pulse', album: 'Velvet Telemetry', genre: 'Synthwave', year: 2022, ext: 'flac' },
+    { artist: 'Neon Harbor', album: 'Glass Horizon', genre: 'Electronic', year: 2023, ext: 'mp3' },
+    { artist: 'Neon Harbor', album: 'Pier Nine Reflections', genre: 'Electronic', year: 2021, ext: 'mp3' },
+    { artist: 'Solstice Echo', album: 'Solar Drift', genre: 'Ambient', year: 2025, ext: 'opus' },
+    { artist: 'Solstice Echo', album: 'Aphelion Calm', genre: 'Ambient', year: 2020, ext: 'opus' },
+    { artist: 'Kestrel Drive', album: 'Cobalt Highway', genre: 'Indie Rock', year: 2024, ext: 'flac' },
+    { artist: 'Kestrel Drive', album: 'Redline Postcards', genre: 'Indie Rock', year: 2022, ext: 'flac' },
+    { artist: 'Maren Voss', album: 'Paper Lanterns', genre: 'Acoustic', year: 2023, ext: 'm4a' },
+    { artist: 'Maren Voss', album: 'Winter Overtones', genre: 'Folk', year: 2019, ext: 'm4a' },
+    { artist: 'Lumen Arcade', album: 'Chromatic Relay', genre: 'Nu-Disco', year: 2025, ext: 'mp3' },
+    { artist: 'Lumen Arcade', album: 'Starlight Cassette', genre: 'Nu-Disco', year: 2021, ext: 'mp3' },
+    { artist: 'Vesper Foundry', album: 'Iron & Cedar', genre: 'Post-Rock', year: 2024, ext: 'flac' },
+    { artist: 'Vesper Foundry', album: 'Cinder Monolith', genre: 'Post-Rock', year: 2018, ext: 'flac' },
+    { artist: 'Tidal Meridian', album: 'Pelagic Nocturne', genre: 'Downtempo', year: 2023, ext: 'opus' },
+    { artist: 'Tidal Meridian', album: 'Harbor Fog Studies', genre: 'Jazz Fusion', year: 2020, ext: 'opus' },
+  ];
+  const titleAdjectives = [
+    'Amber', 'Static', 'Lucid', 'Velvet', 'Copper', 'Hollow', 'Prism', 'Distant',
+    'Cinder', 'Phosphor', 'Northern', 'Gilded', 'Sunken', 'Parallax', 'Cobalt', 'Halcyon',
+  ];
+  const titleNouns = [
+    'Corridor', 'Beacon', 'Meridian', 'Overpass', 'Archive', 'Frequency', 'Monologue', 'Harbor',
+    'Current', 'Observatory', 'Telemetry', 'Cadence', 'Blueprint', 'Horizon', 'Reverie', 'Signal',
+  ];
+
+  let seq = 1;
+  for (let aIdx = 0; aIdx < catalogAlbums.length; aIdx++) {
+    const meta = catalogAlbums[aIdx];
+    for (let tNum = 1; tNum <= 8; tNum++) {
+      if (demoTracks.length >= 128) break;
+      // First 2 tracks of the 3 initial albums are already seeded above
+      if ((aIdx === 0 || aIdx === 2 || aIdx === 4) && tNum <= 2) {
+        continue;
+      }
+      const adj = titleAdjectives[(aIdx * 3 + tNum * 5) % titleAdjectives.length];
+      const noun = titleNouns[(aIdx * 7 + tNum * 2) % titleNouns.length];
+      const label = String(seq).padStart(3, '0');
+      const title = `${adj} ${noun} #${label}`;
+      const trackPrefix = String(tNum).padStart(2, '0');
+      demoTracks.push({
+        fileName: `${label}-${trackPrefix} - ${adj} ${noun}.${meta.ext}`,
+        title,
+        artists: [meta.artist],
+        album: meta.album,
+        genres: [meta.genre],
+        year: meta.year,
+        trackNumber: tNum,
+        trackCount: 8,
+        durationMs: 145000 + ((seq * 17317) % 210000),
+        love: seq % 5 === 0 ? 1 : 0,
+        playCount: (seq * 3) % 37,
+      });
+      seq++;
+    }
+  }
 
   const nowTicks = Date.now() * 10000 + 621355968000000000;
   const seededPaths: string[] = [];
@@ -437,9 +547,103 @@ async function runWindowsSelfTestAsync(injector: Injector, outDir: string): Prom
       { index: 4, shot: '05-collection-playlists' },
       { index: 5, shot: '06-collection-folders' },
     ];
+    const tabTimingsMs: Record<string, number> = {};
     for (const tab of tabPlan) {
+      const t0 = performance.now();
       settings.set('selectedCollectionPage', tab.index);
       await captureShot(tab.shot);
+      tabTimingsMs[tab.shot] = Math.round(performance.now() - t0);
+    }
+
+    // 1b. Multi-page virtual list scroll verification on Tracks (128 tracks)
+    settings.set('selectedCollectionPage', 3); // Tracks tab
+    await delay(350);
+    const tracksInitialNodes = parseDumpTree(backend);
+    const tracksScrollId = findLargestVisibleScrollNodeId(tracksInitialNodes);
+    const scrollStops: Array<{
+      label: string;
+      targetY: number;
+      actualY: number;
+      visibleTextCount: number;
+      clippedZeroTextCount: number;
+      sampleTitles: string[];
+    }> = [];
+    const trackScrollTargets: ReadonlyArray<{ label: string; y: number }> = [
+      { label: '04a-tracks-scroll-y0', y: 0 },
+      { label: '04b-tracks-scroll-y400', y: 400 },
+      { label: '04c-tracks-scroll-y1200', y: 1200 },
+      { label: '04d-tracks-scroll-y2400', y: 2400 },
+      { label: '04e-tracks-scroll-y0-return', y: 0 },
+    ];
+    for (const stop of trackScrollTargets) {
+      if (tracksScrollId > 0 && backend?.ScrollTo) {
+        backend.ScrollTo(tracksScrollId, 0, stop.y, false);
+      }
+      await delay(320);
+      const nodes = await captureShot(stop.label);
+      const actualY = tracksScrollId > 0 ? readScrollOffsetY(backend, tracksScrollId) : 0;
+      const metrics = analyzeTree(nodes);
+      const byId = new Map<number, MasonDumpNode>();
+      for (const n of nodes) byId.set(n.nodeId, n);
+      const sampleTitles = nodes
+        .filter(
+          (n) =>
+            isEffectivelyVisible(byId, n) &&
+            typeof n.text === 'string' &&
+            n.text.includes('#') &&
+            n.text.trim().length > 2,
+        )
+        .slice(0, 6)
+        .map((n) => n.text.trim());
+      scrollStops.push({
+        label: stop.label,
+        targetY: stop.y,
+        actualY,
+        visibleTextCount: metrics.visibleTextCount,
+        clippedZeroTextCount: metrics.clippedZeroTextCount,
+        sampleTitles,
+      });
+      log(
+        `Tracks scroll ${stop.label}: scrollId=${tracksScrollId} targetY=${stop.y} actualY=${actualY} visibleText=${metrics.visibleTextCount} samples=${JSON.stringify(sampleTitles.slice(0, 3))}`,
+      );
+    }
+
+    // 1c. Hover sweep perf benchmark on visible Tracks rows
+    const hoverNodes = parseDumpTree(backend).filter(
+      (n) => n.visible && (n.eventMask & 4) !== 0 && n.width > 200 && n.height >= 24 && n.height <= 60,
+    );
+    const hoverSample = hoverNodes.slice(0, 12);
+    const hoverT0 = performance.now();
+    if (backend?.SimulateEvent && hoverSample.length > 0) {
+      for (let round = 0; round < 3; round++) {
+        for (const row of hoverSample) {
+          backend.SimulateEvent(row.nodeId, 'pointerenter', '{"pointerId":1}');
+          backend.SimulateEvent(row.nodeId, 'pointerleave', '{"pointerId":1}');
+        }
+      }
+    }
+    const hoverSweepMs = Math.round((performance.now() - hoverT0) * 100) / 100;
+    log(`Hover sweep perf: rows=${hoverSample.length} cycles=${hoverSample.length * 3} elapsedMs=${hoverSweepMs}`);
+
+    // 1d. Albums virtual grid scroll verification
+    settings.set('selectedCollectionPage', 2); // Albums tab
+    await delay(350);
+    const albumsInitialNodes = parseDumpTree(backend);
+    const albumsScrollId = findLargestVisibleScrollNodeId(albumsInitialNodes);
+    const albumScrollStops: Array<{ label: string; targetY: number; actualY: number }> = [];
+    for (const stop of [
+      { label: '03a-albums-scroll-y0', y: 0 },
+      { label: '03b-albums-scroll-y360', y: 360 },
+      { label: '03c-albums-scroll-y0-return', y: 0 },
+    ]) {
+      if (albumsScrollId > 0 && backend?.ScrollTo) {
+        backend.ScrollTo(albumsScrollId, 0, stop.y, false);
+      }
+      await delay(320);
+      await captureShot(stop.label);
+      const actualY = albumsScrollId > 0 ? readScrollOffsetY(backend, albumsScrollId) : 0;
+      albumScrollStops.push({ label: stop.label, targetY: stop.y, actualY });
+      log(`Albums scroll ${stop.label}: scrollId=${albumsScrollId} targetY=${stop.y} actualY=${actualY}`);
     }
 
     // 2. Search typing via SimulateEvent + Escape clear
@@ -520,6 +724,13 @@ async function runWindowsSelfTestAsync(injector: Injector, outDir: string): Prom
       searchAfterType,
       searchAfterClear,
       seededTrackCount: seededTracks.length,
+      tracksScrollId,
+      scrollStops,
+      albumsScrollId,
+      albumScrollStops,
+      hoverSweepRows: hoverSample.length,
+      hoverSweepMs,
+      tabTimingsMs,
       screenshots: shots,
     };
     fs?.writeText(reportPath, JSON.stringify(report, null, 2));
