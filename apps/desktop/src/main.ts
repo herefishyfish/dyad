@@ -1,5 +1,13 @@
-import { bootstrapApplication, runNativeScriptAngularApp } from '@nativescript/angular';
-import { installMasonKit } from '@triniwiz/nativescript-masonkit/angular';
+import {
+  bootstrapApplication,
+  EmulatedRenderer,
+  isKnownView,
+  PageRouterOutlet,
+  registerElement,
+  runNativeScriptAngularApp,
+  ɵViewUtil,
+} from '@nativescript/angular';
+import { installMasonV2 } from '@nativescript/core';
 
 import { bootstrapLinuxNativeHost } from './adapters/linux/linux-native-bootstrap';
 import { AppComponent } from './app/app.component';
@@ -7,7 +15,14 @@ import { appConfig } from './app/app.config';
 
 bootstrapLinuxNativeHost();
 
-installMasonKit({
+installMasonV2({
+  angular: {
+    registerElement,
+    isKnownView,
+    EmulatedRenderer,
+    PageRouterOutlet,
+    ɵViewUtil,
+  },
   componentHosts: {
     passthrough: [
       // All 9 routed page roots so they expand cleanly on first render

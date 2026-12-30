@@ -15,6 +15,49 @@ import {
 } from './posix-rust-core.adapters';
 import { DyadLinuxNativeHost } from './linux-adapters';
 
+export interface MasonV2LinuxBridge {
+  createNode(opcode: number): number;
+  adoptWidget?(gtkWidget: unknown): number;
+  destroyNode(nodeId: number): void;
+  getWidget?(nodeId: number): unknown;
+  appendChild(parentId: number, childId: number): void;
+  insertChild(parentId: number, childId: number, index: number): void;
+  removeChild(parentId: number, childId: number): void;
+  setRoot?(nodeId: number): void;
+  markDirty?(nodeId: number): void;
+  layoutRoot?(rootId: number, width: number, height: number): void;
+  applyCssBlock(nodeId: number, cssBlock: string): void;
+  setOpacity?(nodeId: number, opacity: number): void;
+  setClip?(nodeId: number, clip: boolean): void;
+  setTransform?(nodeId: number, tx: number, ty: number, sx: number, sy: number, rotDeg: number): void;
+  setText?(nodeId: number, text: string): void;
+  setFontFamily?(nodeId: number, fontFamily: string): void;
+  setImageSrc?(nodeId: number, src: string): void;
+  setImageStretch?(nodeId: number, stretch: string): void;
+  setScrollOptions?(nodeId: number, orientation: string, showIndicator: boolean): void;
+  scrollTo?(nodeId: number, x: number, y: number, animated: boolean): void;
+  getScrollOffset?(nodeId: number): { x: number; y: number } | null;
+  setInputProps?(
+    nodeId: number,
+    text: string,
+    hint: string,
+    editable: boolean,
+    secure: boolean,
+    multiline: boolean,
+    rows: number
+  ): void;
+  setInputText?(nodeId: number, text: string): void;
+  setInputHint?(nodeId: number, hint: string): void;
+  focusNode?(nodeId: number): void;
+  blurNode?(nodeId: number): void;
+  getRect?(nodeId: number): { x: number; y: number; width: number; height: number } | null;
+  setPointerCapture?(nodeId: number, pointerId: number): boolean | number;
+  releasePointerCapture?(nodeId: number, pointerId: number): void;
+  setEventCallback?(cb: ((nodeId: number, eventType: string, payloadJson: string) => void) | null): void;
+  enableEvents?(nodeId: number, eventMask: number): void;
+  destroy?(): void;
+}
+
 interface LinuxInteropRuntime {
   stringFromCString?(ptr: unknown): string;
   bufferFromData?(ptr: unknown, length: number, free?: unknown): ArrayBuffer;
@@ -26,6 +69,79 @@ interface LinuxInteropRuntime {
 interface LinuxBridgeGlobals {
   interop?: LinuxInteropRuntime;
   DyadLinuxNative?: DyadLinuxNativeHost;
+  __nsMasonLinux?: MasonV2LinuxBridge;
+
+  /* Mason v2 Linux GTK4 (`libns_mason_v2_gtk4.so`, exact 33 C ABI symbols) */
+  ns_mason_linux_create?: () => unknown;
+  ns_mason_linux_destroy?: (engine: unknown) => void;
+  ns_mason_linux_create_node?: (engine: unknown, opcode: number) => number;
+  ns_mason_linux_adopt_widget?: (engine: unknown, gtkWidget: unknown) => number;
+  ns_mason_linux_destroy_node?: (engine: unknown, nodeId: number) => void;
+  ns_mason_linux_get_widget?: (engine: unknown, nodeId: number) => unknown;
+  ns_mason_linux_append_child?: (engine: unknown, parentId: number, childId: number) => void;
+  ns_mason_linux_insert_child?: (engine: unknown, parentId: number, childId: number, index: number) => void;
+  ns_mason_linux_remove_child?: (engine: unknown, parentId: number, childId: number) => void;
+  ns_mason_linux_set_root?: (engine: unknown, nodeId: number) => void;
+  ns_mason_linux_mark_dirty?: (engine: unknown, nodeId: number) => void;
+  ns_mason_linux_layout_root?: (engine: unknown, rootId: number, width: number, height: number) => void;
+  ns_mason_linux_apply_css_block?: (engine: unknown, nodeId: number, cssBlock: string) => void;
+  ns_mason_linux_set_opacity?: (engine: unknown, nodeId: number, opacity: number) => void;
+  ns_mason_linux_set_clip?: (engine: unknown, nodeId: number, clip: number) => void;
+  ns_mason_linux_set_transform?: (
+    engine: unknown,
+    nodeId: number,
+    tx: number,
+    ty: number,
+    sx: number,
+    sy: number,
+    rotDeg: number
+  ) => void;
+  ns_mason_linux_set_text?: (engine: unknown, nodeId: number, text: string) => void;
+  ns_mason_linux_set_font_family?: (engine: unknown, nodeId: number, fontFamily: string) => void;
+  ns_mason_linux_set_image_src?: (engine: unknown, nodeId: number, src: string) => void;
+  ns_mason_linux_set_image_stretch?: (engine: unknown, nodeId: number, stretch: string) => void;
+  ns_mason_linux_set_scroll_options?: (
+    engine: unknown,
+    nodeId: number,
+    orientation: string,
+    showIndicator: number
+  ) => void;
+  ns_mason_linux_scroll_to?: (
+    engine: unknown,
+    nodeId: number,
+    x: number,
+    y: number,
+    animated: number
+  ) => void;
+  ns_mason_linux_get_scroll_offset?: (
+    engine: unknown,
+    nodeId: number,
+    outX: unknown,
+    outY: unknown
+  ) => void;
+  ns_mason_linux_set_input_props?: (
+    engine: unknown,
+    nodeId: number,
+    text: string,
+    hint: string,
+    editable: number,
+    secure: number,
+    multiline: number,
+    rows: number
+  ) => void;
+  ns_mason_linux_set_input_text?: (engine: unknown, nodeId: number, text: string) => void;
+  ns_mason_linux_set_input_hint?: (engine: unknown, nodeId: number, hint: string) => void;
+  ns_mason_linux_focus_node?: (engine: unknown, nodeId: number) => void;
+  ns_mason_linux_blur_node?: (engine: unknown, nodeId: number) => void;
+  ns_mason_linux_get_rect?: (engine: unknown, nodeId: number, outRect: unknown) => number | boolean;
+  ns_mason_linux_set_pointer_capture?: (
+    engine: unknown,
+    nodeId: number,
+    pointerId: number
+  ) => number | boolean;
+  ns_mason_linux_release_pointer_capture?: (engine: unknown, nodeId: number, pointerId: number) => void;
+  ns_mason_linux_set_event_callback?: (engine: unknown, cb: unknown, userData: unknown) => void;
+  ns_mason_linux_enable_events?: (engine: unknown, nodeId: number, eventMask: number) => void;
 
   dyad_linux_init?: (coreLibPath: string | null) => number;
   dyad_linux_shutdown?: () => void;
@@ -181,6 +297,17 @@ interface LinuxBridgeGlobals {
   dyad_linux_discord_disconnect?: () => void;
 }
 
+function readCString(g: LinuxBridgeGlobals, ptr: unknown): string {
+  if (!ptr) {
+    return '';
+  }
+  if (typeof ptr === 'string') {
+    return ptr;
+  }
+  const text = g.interop?.stringFromCString ? g.interop.stringFromCString(ptr) : String(ptr);
+  return text ?? '';
+}
+
 function readAndFreeCString(g: LinuxBridgeGlobals, ptr: unknown): string {
   if (!ptr) {
     return '';
@@ -225,13 +352,216 @@ function walkDirectoryRecursive(dirPath: string, exts: Set<string> | null, out: 
 }
 
 let cachedEventCallback: unknown = null;
+let cachedMasonEventCallback: unknown = null;
+
+/**
+ * Detects flat `globalThis.ns_mason_linux_*` C-FFI symbols exported from
+ * `libns_mason_v2_gtk4.so` (loaded by `@nativescript/linux` from
+ * `platforms/linux/lib/x64/libns_mason_v2_gtk4.so`) and installs the
+ * structured `globalThis.__nsMasonLinux` adapter matching
+ * `@nativescript/core` / `packages/compat/src/mason-v2.ts`.
+ *
+ * Safe no-op on Windows, macOS, Android, iOS, Web, and unit tests.
+ */
+export function bootstrapLinuxMasonV2(): boolean {
+  const g = globalThis as unknown as LinuxBridgeGlobals;
+  if (g.__nsMasonLinux && typeof g.__nsMasonLinux.createNode === 'function') {
+    return true;
+  }
+  if (
+    typeof g.ns_mason_linux_create !== 'function' ||
+    typeof g.ns_mason_linux_create_node !== 'function'
+  ) {
+    return false;
+  }
+
+  const engine = g.ns_mason_linux_create();
+  if (!engine) {
+    console.warn('[DyadLinux] ns_mason_linux_create() returned null');
+    return false;
+  }
+
+  let destroyed = false;
+
+  const bridge: MasonV2LinuxBridge = {
+    createNode: (opcode) => Number(g.ns_mason_linux_create_node?.(engine, opcode) ?? 0) >>> 0,
+    destroyNode: (nodeId) => void g.ns_mason_linux_destroy_node?.(engine, nodeId),
+    appendChild: (parentId, childId) => void g.ns_mason_linux_append_child?.(engine, parentId, childId),
+    insertChild: (parentId, childId, index) =>
+      void g.ns_mason_linux_insert_child?.(engine, parentId, childId, index),
+    removeChild: (parentId, childId) => void g.ns_mason_linux_remove_child?.(engine, parentId, childId),
+    setRoot: (nodeId) => void g.ns_mason_linux_set_root?.(engine, nodeId),
+    markDirty: (nodeId) => void g.ns_mason_linux_mark_dirty?.(engine, nodeId),
+    layoutRoot: (rootId, width, height) =>
+      void g.ns_mason_linux_layout_root?.(engine, rootId, width, height),
+    applyCssBlock: (nodeId, cssBlock) => void g.ns_mason_linux_apply_css_block?.(engine, nodeId, cssBlock),
+    setOpacity: (nodeId, opacity) => void g.ns_mason_linux_set_opacity?.(engine, nodeId, opacity),
+    setClip: (nodeId, clip) => void g.ns_mason_linux_set_clip?.(engine, nodeId, clip ? 1 : 0),
+    setTransform: (nodeId, tx, ty, sx, sy, rotDeg) =>
+      void g.ns_mason_linux_set_transform?.(engine, nodeId, tx, ty, sx, sy, rotDeg),
+    setText: (nodeId, text) => void g.ns_mason_linux_set_text?.(engine, nodeId, text),
+    setFontFamily: (nodeId, fontFamily) =>
+      void g.ns_mason_linux_set_font_family?.(engine, nodeId, fontFamily),
+    setImageSrc: (nodeId, src) => void g.ns_mason_linux_set_image_src?.(engine, nodeId, src),
+    setImageStretch: (nodeId, stretch) =>
+      void g.ns_mason_linux_set_image_stretch?.(engine, nodeId, stretch),
+    setScrollOptions: (nodeId, orientation, showIndicator) =>
+      void g.ns_mason_linux_set_scroll_options?.(engine, nodeId, orientation, showIndicator ? 1 : 0),
+    scrollTo: (nodeId, x, y, animated) =>
+      void g.ns_mason_linux_scroll_to?.(engine, nodeId, x, y, animated ? 1 : 0),
+    setInputProps: (nodeId, text, hint, editable, secure, multiline, rows) =>
+      void g.ns_mason_linux_set_input_props?.(
+        engine,
+        nodeId,
+        text,
+        hint,
+        editable ? 1 : 0,
+        secure ? 1 : 0,
+        multiline ? 1 : 0,
+        rows
+      ),
+    setInputText: (nodeId, text) => void g.ns_mason_linux_set_input_text?.(engine, nodeId, text),
+    setInputHint: (nodeId, hint) => void g.ns_mason_linux_set_input_hint?.(engine, nodeId, hint),
+    focusNode: (nodeId) => void g.ns_mason_linux_focus_node?.(engine, nodeId),
+    blurNode: (nodeId) => void g.ns_mason_linux_blur_node?.(engine, nodeId),
+    releasePointerCapture: (nodeId, pointerId) =>
+      void g.ns_mason_linux_release_pointer_capture?.(engine, nodeId, pointerId),
+    setEventCallback: (cb) => {
+      if (typeof g.ns_mason_linux_set_event_callback !== 'function') {
+        return;
+      }
+      if (!cb) {
+        cachedMasonEventCallback = null;
+        g.ns_mason_linux_set_event_callback(engine, null, null);
+        return;
+      }
+      if (g.interop?.callback && g.interop.types) {
+        const voidType = g.interop.types['void'];
+        const ptrType = g.interop.types['pointer'];
+        const uint32Type = g.interop.types['uint32'] ?? g.interop.types['int32'] ?? ptrType;
+        if (voidType && ptrType && uint32Type) {
+          cachedMasonEventCallback = g.interop.callback(
+            (nodeId: unknown, eventTypePtr: unknown, payloadPtr: unknown) => {
+              const id = Number(nodeId) >>> 0;
+              const eventType = readCString(g, eventTypePtr);
+              const payloadJson = readCString(g, payloadPtr);
+              if (eventType) {
+                cb(id, eventType, payloadJson);
+              }
+            },
+            { returns: voidType, args: [uint32Type, ptrType, ptrType, ptrType] }
+          );
+          g.ns_mason_linux_set_event_callback(engine, cachedMasonEventCallback, null);
+          return;
+        }
+      }
+      const directCb = (nodeId: unknown, eventTypePtr: unknown, payloadPtr: unknown) => {
+        const id = Number(nodeId) >>> 0;
+        const eventType = readCString(g, eventTypePtr);
+        const payloadJson = readCString(g, payloadPtr);
+        if (eventType) {
+          cb(id, eventType, payloadJson);
+        }
+      };
+      cachedMasonEventCallback = directCb;
+      g.ns_mason_linux_set_event_callback(engine, directCb, null);
+    },
+    enableEvents: (nodeId, eventMask) => void g.ns_mason_linux_enable_events?.(engine, nodeId, eventMask),
+    destroy: () => {
+      if (destroyed) {
+        return;
+      }
+      destroyed = true;
+      cachedMasonEventCallback = null;
+      g.ns_mason_linux_set_event_callback?.(engine, null, null);
+      g.ns_mason_linux_destroy?.(engine);
+      if (g.__nsMasonLinux === bridge) {
+        delete g.__nsMasonLinux;
+      }
+    },
+  };
+
+  if (typeof g.ns_mason_linux_adopt_widget === 'function') {
+    bridge.adoptWidget = (gtkWidget) => Number(g.ns_mason_linux_adopt_widget?.(engine, gtkWidget) ?? 0) >>> 0;
+  }
+  if (typeof g.ns_mason_linux_get_widget === 'function') {
+    bridge.getWidget = (nodeId) => g.ns_mason_linux_get_widget?.(engine, nodeId);
+  }
+  if (typeof g.ns_mason_linux_get_scroll_offset === 'function') {
+    bridge.getScrollOffset = (nodeId) => {
+      const floatType = g.interop?.types?.['float'];
+      if (g.interop?.Reference && floatType) {
+        const xRef = new g.interop.Reference(floatType, 0);
+        const yRef = new g.interop.Reference(floatType, 0);
+        g.ns_mason_linux_get_scroll_offset?.(engine, nodeId, xRef, yRef);
+        return {
+          x: Number(xRef.value ?? 0) || 0,
+          y: Number(yRef.value ?? 0) || 0,
+        };
+      }
+      const xBuf = new Float32Array(1);
+      const yBuf = new Float32Array(1);
+      g.ns_mason_linux_get_scroll_offset?.(engine, nodeId, xBuf, yBuf);
+      return {
+        x: xBuf[0] || 0,
+        y: yBuf[0] || 0,
+      };
+    };
+  }
+  if (typeof g.ns_mason_linux_get_rect === 'function') {
+    bridge.getRect = (nodeId) => {
+      const rectType = g.interop?.types?.['NsMasonLinuxRect'];
+      if (g.interop?.Reference && rectType) {
+        const rectRef = new g.interop.Reference(rectType);
+        const ok = g.ns_mason_linux_get_rect?.(engine, nodeId, rectRef);
+        if (ok !== 1 && ok !== true) {
+          return null;
+        }
+        const val = rectRef.value as { x?: number; y?: number; width?: number; height?: number } | null;
+        if (!val || typeof val !== 'object') {
+          return null;
+        }
+        return {
+          x: Number(val.x ?? 0) || 0,
+          y: Number(val.y ?? 0) || 0,
+          width: Number(val.width ?? 0) || 0,
+          height: Number(val.height ?? 0) || 0,
+        };
+      }
+      const rectBuf = new Float32Array(4);
+      const ok = g.ns_mason_linux_get_rect?.(engine, nodeId, rectBuf);
+      if (ok !== 1 && ok !== true) {
+        return null;
+      }
+      return {
+        x: rectBuf[0] || 0,
+        y: rectBuf[1] || 0,
+        width: rectBuf[2] || 0,
+        height: rectBuf[3] || 0,
+      };
+    };
+  }
+  if (typeof g.ns_mason_linux_set_pointer_capture === 'function') {
+    bridge.setPointerCapture = (nodeId, pointerId) => {
+      const ok = g.ns_mason_linux_set_pointer_capture?.(engine, nodeId, pointerId);
+      return ok === 1 || ok === true;
+    };
+  }
+
+  g.__nsMasonLinux = bridge;
+  return true;
+}
 
 /**
  * Wires `@nativescript/linux` C-FFI symbols exported from `libdyad_linux_bridge.so`
- * (and dynamically loaded `libdyad_core.so`) onto `globalThis.DyadLinuxNative`.
+ * (and dynamically loaded `libdyad_core.so`) onto `globalThis.DyadLinuxNative`,
+ * and initializes Mason v2 GTK4 (`globalThis.__nsMasonLinux`) when
+ * `libns_mason_v2_gtk4.so` FFI symbols are present.
  * Safe no-op on Windows, macOS, Android, iOS, Web, and unit tests.
  */
 export function bootstrapLinuxNativeHost(): boolean {
+  bootstrapLinuxMasonV2();
+
   const g = globalThis as unknown as LinuxBridgeGlobals;
   if (g.DyadLinuxNative) {
     return true;

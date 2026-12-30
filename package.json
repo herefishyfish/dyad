@@ -38,7 +38,6 @@
     "@nativescript-community/ui-switch": "^1.13.0",
     "@nativescript/angular": "21.2.0",
     "@nativescript/core": "file:D:/Code/NativeScript/next/dist/core-dropin/nativescript-core-9.2.2-experiment.0.tgz",
-    "@triniwiz/nativescript-masonkit": "1.0.0-rc.12",
     "rxjs": "~7.8.0",
     "tslib": "^2.8.1",
     "zone.js": "~0.16.0"

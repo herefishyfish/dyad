@@ -100,7 +100,7 @@ function transformTemplateHtmlString(html) {
 }
 
 /**
- * Deterministic AST-based converter for NativeScript/MasonKit unitless DIP CSS inside:
+ * Deterministic AST-based converter for NativeScript/Mason v2 unitless DIP CSS inside:
  * 1. Compiled Angular Ivy `defineComponent({ styles: [...], consts: [[..., 2, ...]] })`
  * 2. Exported `*.styles.ts` CSS string constants (e.g. `COLLECTION_STYLES`)
  * 3. Raw `@Component({ styles: [...], template: '<div style="...">' })` TS sources

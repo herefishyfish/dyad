@@ -116,7 +116,8 @@ build_linux() {
       cmake -S "${REPO_ROOT}/apps/desktop/App_Resources/Linux" -B "${build_dir}" -DCMAKE_BUILD_TYPE=Release
       cmake --build "${build_dir}" --parallel
       cp -f "${build_dir}/libdyad_linux_bridge.so" "${dest_dir}/libdyad_linux_bridge.so"
-      echo "[build-rust-posix] Staged ${dest_dir}/libdyad_linux_bridge.so"
+      cp -f "${build_dir}/libdyad_linux_bridge.so" "${ns_lib_dir}/libdyad_linux_bridge.so"
+      echo "[build-rust-posix] Staged ${dest_dir}/libdyad_linux_bridge.so and ${ns_lib_dir}/libdyad_linux_bridge.so"
     else
       echo "[build-rust-posix] Skipping GTK4 C bridge build (cmake or gtk4/gio-unix-2.0 dev packages not found)."
     fi

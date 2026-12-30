@@ -1,5 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstValueFrom, take } from 'rxjs';
+
+vi.mock('@nativescript/core', () => ({
+  File: { exists: () => false, fromPath: () => ({}) },
+  Folder: { exists: () => false, fromPath: () => ({ getEntitiesSync: () => [] }) },
+  knownFolders: { currentApp: () => ({ path: '/opt/dyad' }) },
+}));
+
+import {
+  bootstrapLinuxMasonV2,
+  bootstrapLinuxNativeHost,
+  MasonV2LinuxBridge,
+} from './linux-native-bootstrap';
 import {
   DYAD_DISCORD_CLIENT_ID,
   DYAD_PIC_REMOVE,
@@ -599,5 +611,266 @@ describe('Linux native adapters (@nativescript/linux + GTK4 + libdyad_core.so)',
     expect(mocks.logger.warn).toHaveBeenCalledWith('Pulse fallback', 'Audio');
     expect(mocks.logger.error).toHaveBeenCalledWith(expect.stringContaining('MPRIS failed |'), 'System');
     expect(logger.getLogFilePath()).toBe('/home/alice/.config/Dyad/logs/Dyad.log');
+  });
+});
+
+describe('bootstrapLinuxMasonV2() (libns_mason_v2_gtk4.so FFI -> globalThis.__nsMasonLinux)', () => {
+  const MASON_FFI_KEYS = [
+    'ns_mason_linux_create',
+    'ns_mason_linux_destroy',
+    'ns_mason_linux_create_node',
+    'ns_mason_linux_adopt_widget',
+    'ns_mason_linux_destroy_node',
+    'ns_mason_linux_get_widget',
+    'ns_mason_linux_append_child',
+    'ns_mason_linux_insert_child',
+    'ns_mason_linux_remove_child',
+    'ns_mason_linux_set_root',
+    'ns_mason_linux_mark_dirty',
+    'ns_mason_linux_layout_root',
+    'ns_mason_linux_apply_css_block',
+    'ns_mason_linux_set_opacity',
+    'ns_mason_linux_set_clip',
+    'ns_mason_linux_set_transform',
+    'ns_mason_linux_set_text',
+    'ns_mason_linux_set_font_family',
+    'ns_mason_linux_set_image_src',
+    'ns_mason_linux_set_image_stretch',
+    'ns_mason_linux_set_scroll_options',
+    'ns_mason_linux_scroll_to',
+    'ns_mason_linux_get_scroll_offset',
+    'ns_mason_linux_set_input_props',
+    'ns_mason_linux_set_input_text',
+    'ns_mason_linux_set_input_hint',
+    'ns_mason_linux_focus_node',
+    'ns_mason_linux_blur_node',
+    'ns_mason_linux_get_rect',
+    'ns_mason_linux_set_pointer_capture',
+    'ns_mason_linux_release_pointer_capture',
+    'ns_mason_linux_set_event_callback',
+    'ns_mason_linux_enable_events',
+  ] as const;
+
+  const globalAny = globalThis as unknown as Record<string, unknown> & {
+    __nsMasonLinux?: MasonV2LinuxBridge;
+    interop?: unknown;
+    DyadLinuxNative?: unknown;
+    dyad_linux_init?: unknown;
+  };
+
+  const cleanupGlobals = (): void => {
+    delete globalAny.__nsMasonLinux;
+    delete globalAny.interop;
+    delete globalAny.DyadLinuxNative;
+    delete globalAny.dyad_linux_init;
+    for (const key of MASON_FFI_KEYS) {
+      delete globalAny[key];
+    }
+  };
+
+  beforeEach(() => {
+    cleanupGlobals();
+  });
+
+  afterEach(() => {
+    cleanupGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('is a safe no-op on non-Linux runtimes without ns_mason_linux_* globals', () => {
+    expect(bootstrapLinuxMasonV2()).toBe(false);
+    expect(globalAny.__nsMasonLinux).toBeUndefined();
+    expect(bootstrapLinuxNativeHost()).toBe(false);
+    expect(globalAny.__nsMasonLinux).toBeUndefined();
+  });
+
+  it('wires all 33 ns_mason_linux_* C-FFI symbols onto globalThis.__nsMasonLinux with interop marshaling', () => {
+    const engineHandle = { kind: 'NsMasonLinuxEngine', ptr: 0xdeadbeef };
+    const gtkWidget = { kind: 'GtkFixed', ptr: 0x1234 };
+    let nextNodeId = 1;
+    let registeredCb: ((nodeId: number, evPtr: unknown, payloadPtr: unknown, ud: unknown) => void) | null = null;
+
+    class MockReference {
+      constructor(public type: unknown, public value: unknown = 0) {}
+    }
+
+    const cStrings = new Map<symbol, string>();
+    const makeCStr = (s: string): symbol => {
+      const sym = Symbol(s);
+      cStrings.set(sym, s);
+      return sym;
+    };
+
+    const callbackSpy = vi.fn(
+      (fn: (...args: unknown[]) => unknown, _sig: { returns: unknown; args: unknown[] }) => fn
+    );
+    globalAny.interop = {
+      Reference: MockReference,
+      stringFromCString: vi.fn((ptr: unknown) => cStrings.get(ptr as symbol) ?? ''),
+      callback: callbackSpy,
+      types: {
+        void: 'void',
+        pointer: 'pointer',
+        uint32: 'uint32',
+        float: 'float',
+      },
+    };
+
+    const ffi = {
+      ns_mason_linux_create: vi.fn(() => engineHandle),
+      ns_mason_linux_destroy: vi.fn(),
+      ns_mason_linux_create_node: vi.fn((_eng: unknown, _op: number) => nextNodeId++),
+      ns_mason_linux_adopt_widget: vi.fn((_eng: unknown, _w: unknown) => 99),
+      ns_mason_linux_destroy_node: vi.fn(),
+      ns_mason_linux_get_widget: vi.fn((_eng: unknown, _id: number) => gtkWidget),
+      ns_mason_linux_append_child: vi.fn(),
+      ns_mason_linux_insert_child: vi.fn(),
+      ns_mason_linux_remove_child: vi.fn(),
+      ns_mason_linux_set_root: vi.fn(),
+      ns_mason_linux_mark_dirty: vi.fn(),
+      ns_mason_linux_layout_root: vi.fn(),
+      ns_mason_linux_apply_css_block: vi.fn(),
+      ns_mason_linux_set_opacity: vi.fn(),
+      ns_mason_linux_set_clip: vi.fn(),
+      ns_mason_linux_set_transform: vi.fn(),
+      ns_mason_linux_set_text: vi.fn(),
+      ns_mason_linux_set_font_family: vi.fn(),
+      ns_mason_linux_set_image_src: vi.fn(),
+      ns_mason_linux_set_image_stretch: vi.fn(),
+      ns_mason_linux_set_scroll_options: vi.fn(),
+      ns_mason_linux_scroll_to: vi.fn(),
+      ns_mason_linux_get_scroll_offset: vi.fn(
+        (_eng: unknown, _id: number, outX: MockReference, outY: MockReference) => {
+          outX.value = 12.5;
+          outY.value = 240.0;
+        }
+      ),
+      ns_mason_linux_set_input_props: vi.fn(),
+      ns_mason_linux_set_input_text: vi.fn(),
+      ns_mason_linux_set_input_hint: vi.fn(),
+      ns_mason_linux_focus_node: vi.fn(),
+      ns_mason_linux_blur_node: vi.fn(),
+      ns_mason_linux_get_rect: vi.fn((_eng: unknown, id: number, outBuf: Float32Array) => {
+        if (id === 999) return 0;
+        outBuf[0] = 16;
+        outBuf[1] = 24;
+        outBuf[2] = 640;
+        outBuf[3] = 480;
+        return 1;
+      }),
+      ns_mason_linux_set_pointer_capture: vi.fn((_eng: unknown, id: number) => (id === 1 ? 1 : 0)),
+      ns_mason_linux_release_pointer_capture: vi.fn(),
+      ns_mason_linux_set_event_callback: vi.fn(
+        (_eng: unknown, cb: typeof registeredCb, _ud: unknown) => {
+          registeredCb = cb;
+        }
+      ),
+      ns_mason_linux_enable_events: vi.fn(),
+    };
+    Object.assign(globalAny, ffi);
+
+    expect(bootstrapLinuxMasonV2()).toBe(true);
+    // Idempotent second call must not recreate the engine
+    expect(bootstrapLinuxMasonV2()).toBe(true);
+    expect(ffi.ns_mason_linux_create).toHaveBeenCalledTimes(1);
+
+    const bridge = globalAny.__nsMasonLinux!;
+    expect(bridge).toBeDefined();
+
+    const rootId = bridge.createNode(0xa0);
+    const childId = bridge.createNode(0xa1);
+    expect(rootId).toBe(1);
+    expect(childId).toBe(2);
+    expect(bridge.adoptWidget?.(gtkWidget)).toBe(99);
+    expect(bridge.getWidget?.(rootId)).toBe(gtkWidget);
+
+    bridge.setRoot?.(rootId);
+    bridge.appendChild(rootId, childId);
+    bridge.insertChild(rootId, 99, 0);
+    bridge.removeChild(rootId, 99);
+    bridge.markDirty?.(rootId);
+    bridge.applyCssBlock(rootId, 'display: flex; flex-direction: column;');
+    bridge.layoutRoot?.(rootId, 1000, 650);
+    bridge.setOpacity?.(childId, 0.85);
+    bridge.setClip?.(rootId, true);
+    bridge.setTransform?.(childId, 4, 8, 1.1, 1.1, 15);
+    bridge.setText?.(childId, 'Dyad');
+    bridge.setFontFamily?.(childId, 'Inter');
+    bridge.setImageSrc?.(childId, 'cover.jpg');
+    bridge.setImageStretch?.(childId, 'aspectFill');
+    bridge.setScrollOptions?.(rootId, 'vertical', true);
+    bridge.scrollTo?.(rootId, 0, 120, false);
+    bridge.setInputProps?.(childId, 'hello', 'Search...', true, false, false, 1);
+    bridge.setInputText?.(childId, 'world');
+    bridge.setInputHint?.(childId, 'Filter...');
+    bridge.focusNode?.(childId);
+    bridge.blurNode?.(childId);
+    bridge.enableEvents?.(rootId, 1 | 2);
+
+    expect(ffi.ns_mason_linux_set_clip).toHaveBeenCalledWith(engineHandle, rootId, 1);
+    expect(ffi.ns_mason_linux_set_scroll_options).toHaveBeenCalledWith(engineHandle, rootId, 'vertical', 1);
+    expect(ffi.ns_mason_linux_scroll_to).toHaveBeenCalledWith(engineHandle, rootId, 0, 120, 0);
+    expect(ffi.ns_mason_linux_set_input_props).toHaveBeenCalledWith(
+      engineHandle,
+      childId,
+      'hello',
+      'Search...',
+      1,
+      0,
+      0,
+      1
+    );
+
+    // Out-pointer marshaling via interop.Reference(float) & Float32Array(4) struct
+    expect(bridge.getScrollOffset?.(rootId)).toEqual({ x: 12.5, y: 240 });
+    expect(bridge.getRect?.(rootId)).toEqual({ x: 16, y: 24, width: 640, height: 480 });
+    expect(bridge.getRect?.(999)).toBeNull();
+
+    // Pointer capture bool-as-int32 conversion
+    expect(bridge.setPointerCapture?.(rootId, 1)).toBe(true);
+    expect(bridge.setPointerCapture?.(childId, 1)).toBe(false);
+    bridge.releasePointerCapture?.(rootId, 1);
+    expect(ffi.ns_mason_linux_release_pointer_capture).toHaveBeenCalledWith(engineHandle, rootId, 1);
+
+    // Event callback marshaling via interop.callback + stringFromCString
+    const received: Array<{ nodeId: number; eventType: string; payload: string }> = [];
+    bridge.setEventCallback?.((nodeId, eventType, payload) => {
+      received.push({ nodeId, eventType, payload });
+    });
+    expect(callbackSpy).toHaveBeenCalledWith(expect.any(Function), {
+      returns: 'void',
+      args: ['uint32', 'pointer', 'pointer', 'pointer'],
+    });
+    expect(registeredCb).toBeTypeOf('function');
+    registeredCb!(childId, makeCStr('tap'), makeCStr('{"button":0}'), null);
+    expect(received).toEqual([{ nodeId: childId, eventType: 'tap', payload: '{"button":0}' }]);
+
+    bridge.setEventCallback?.(null);
+    expect(registeredCb).toBeNull();
+
+    bridge.destroyNode(childId);
+    expect(ffi.ns_mason_linux_destroy_node).toHaveBeenCalledWith(engineHandle, childId);
+
+    bridge.destroy?.();
+    expect(ffi.ns_mason_linux_destroy).toHaveBeenCalledWith(engineHandle);
+    expect(globalAny.__nsMasonLinux).toBeUndefined();
+  });
+
+  it('bootstrapLinuxNativeHost() invokes bootstrapLinuxMasonV2() and supports TypedArray fallback without interop', () => {
+    const engineHandle = { kind: 'NsMasonLinuxEngine' };
+    globalAny.ns_mason_linux_create = vi.fn(() => engineHandle);
+    globalAny.ns_mason_linux_create_node = vi.fn(() => 7);
+    globalAny.ns_mason_linux_get_scroll_offset = vi.fn(
+      (_eng: unknown, _id: number, xBuf: Float32Array, yBuf: Float32Array) => {
+        xBuf[0] = 4;
+        yBuf[0] = 88;
+      }
+    );
+
+    // dyad_linux_init is absent -> host returns false, yet Mason v2 bridge is wired cleanly
+    expect(bootstrapLinuxNativeHost()).toBe(false);
+    expect(globalAny.__nsMasonLinux).toBeDefined();
+    expect(globalAny.__nsMasonLinux?.createNode(0xa0)).toBe(7);
+    expect(globalAny.__nsMasonLinux?.getScrollOffset?.(7)).toEqual({ x: 4, y: 88 });
   });
 });
