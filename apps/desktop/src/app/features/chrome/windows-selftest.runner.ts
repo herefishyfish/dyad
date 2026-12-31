@@ -52,6 +52,8 @@ interface MasonWinUIBackendBridge {
   ScrollTo?: (nodeId: number, x: number, y: number, animated: boolean) => void;
   GetScrollOffsetJson?: (nodeId: number) => string;
   CaptureRootPng?: (pngPath: string) => string;
+  GetConfiguredBackend?: () => string;
+  GetBatchStatsJson?: () => string;
 }
 
 function getSelfTestShell(): SelfTestShellBridge | undefined {
@@ -61,11 +63,42 @@ function getSelfTestShell(): SelfTestShellBridge | undefined {
   return g.Dyad?.Native?.DyadDesktopShell?.Instance;
 }
 
+function getActiveMasonBackendMode(): 'modular' | 'v2' {
+  const g = globalThis as unknown as {
+    __NS_MASON_BACKEND?: string;
+    NativeScript?: { Experiment?: { MasonV2?: { NsMasonBatchWinUIBackend?: MasonWinUIBackendBridge } } };
+  };
+  const explicit = (g.__NS_MASON_BACKEND ?? '').trim().toLowerCase();
+  if (explicit === 'v2' || explicit === 'legacy') return 'v2';
+  if (explicit === 'modular' || explicit === 'batch') return 'modular';
+  try {
+    const envMode = (g.NativeScript?.Experiment?.MasonV2?.NsMasonBatchWinUIBackend?.GetConfiguredBackend?.() ?? '')
+      .trim()
+      .toLowerCase();
+    if (envMode === 'v2' || envMode === 'legacy') return 'v2';
+  } catch {
+    // Ignore when modular backend is not present
+  }
+  return g.NativeScript?.Experiment?.MasonV2?.NsMasonBatchWinUIBackend ? 'modular' : 'v2';
+}
+
 function getMasonWinUIBackend(): MasonWinUIBackendBridge | undefined {
   const g = globalThis as unknown as {
-    NativeScript?: { Experiment?: { MasonV2?: { NsMasonWinUIBackend?: MasonWinUIBackendBridge } } };
+    NativeScript?: {
+      Experiment?: {
+        MasonV2?: {
+          NsMasonWinUIBackend?: MasonWinUIBackendBridge;
+          NsMasonBatchWinUIBackend?: MasonWinUIBackendBridge;
+        };
+      };
+    };
   };
-  return g.NativeScript?.Experiment?.MasonV2?.NsMasonWinUIBackend;
+  const ns = g.NativeScript?.Experiment?.MasonV2;
+  if (!ns) return undefined;
+  if (getActiveMasonBackendMode() === 'v2' && ns.NsMasonWinUIBackend) {
+    return ns.NsMasonWinUIBackend;
+  }
+  return ns.NsMasonBatchWinUIBackend ?? ns.NsMasonWinUIBackend;
 }
 
 export function getWindowsSelfTestOutputDir(): string {
@@ -715,10 +748,22 @@ async function runWindowsSelfTestAsync(injector: Injector, outDir: string): Prom
     themes.setUseLightBackgroundTheme(false);
     await captureShot('16-dark-theme');
 
+    let batchStats: Record<string, unknown> | null = null;
+    try {
+      const rawStats = backend?.GetBatchStatsJson?.();
+      if (rawStats) {
+        batchStats = JSON.parse(rawStats) as Record<string, unknown>;
+      }
+    } catch {
+      batchStats = null;
+    }
+
     // Write structured self-test report
     const reportPath = fs ? fs.combinePath([outDir, 'selftest-report.json']) : `${outDir}\\selftest-report.json`;
     const report = {
       completedAt: new Date().toISOString(),
+      masonBackend: getActiveMasonBackendMode(),
+      batchStats,
       searchInputId,
       searchSimulated,
       searchAfterType,
