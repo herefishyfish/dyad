@@ -63,23 +63,8 @@ function getSelfTestShell(): SelfTestShellBridge | undefined {
   return g.Dyad?.Native?.DyadDesktopShell?.Instance;
 }
 
-function getActiveMasonBackendMode(): 'modular' | 'v2' {
-  const g = globalThis as unknown as {
-    __NS_MASON_BACKEND?: string;
-    NativeScript?: { Experiment?: { MasonV2?: { NsMasonBatchWinUIBackend?: MasonWinUIBackendBridge } } };
-  };
-  const explicit = (g.__NS_MASON_BACKEND ?? '').trim().toLowerCase();
-  if (explicit === 'v2' || explicit === 'legacy') return 'v2';
-  if (explicit === 'modular' || explicit === 'batch') return 'modular';
-  try {
-    const envMode = (g.NativeScript?.Experiment?.MasonV2?.NsMasonBatchWinUIBackend?.GetConfiguredBackend?.() ?? '')
-      .trim()
-      .toLowerCase();
-    if (envMode === 'v2' || envMode === 'legacy') return 'v2';
-  } catch {
-    // Ignore when modular backend is not present
-  }
-  return g.NativeScript?.Experiment?.MasonV2?.NsMasonBatchWinUIBackend ? 'modular' : 'v2';
+function getActiveMasonBackendMode(): 'modular' {
+  return 'modular';
 }
 
 function getMasonWinUIBackend(): MasonWinUIBackendBridge | undefined {
@@ -87,18 +72,12 @@ function getMasonWinUIBackend(): MasonWinUIBackendBridge | undefined {
     NativeScript?: {
       Experiment?: {
         MasonV2?: {
-          NsMasonWinUIBackend?: MasonWinUIBackendBridge;
           NsMasonBatchWinUIBackend?: MasonWinUIBackendBridge;
         };
       };
     };
   };
-  const ns = g.NativeScript?.Experiment?.MasonV2;
-  if (!ns) return undefined;
-  if (getActiveMasonBackendMode() === 'v2' && ns.NsMasonWinUIBackend) {
-    return ns.NsMasonWinUIBackend;
-  }
-  return ns.NsMasonBatchWinUIBackend ?? ns.NsMasonWinUIBackend;
+  return g.NativeScript?.Experiment?.MasonV2?.NsMasonBatchWinUIBackend;
 }
 
 export function getWindowsSelfTestOutputDir(): string {
