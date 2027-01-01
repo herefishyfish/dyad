@@ -909,6 +909,7 @@ dp-mobile-remote-sheet {
   left: 0;
   right: 0;
   height: 62%;
+  z-index: 0;
 }
 
 .m-np-scrim {
@@ -917,9 +918,12 @@ dp-mobile-remote-sheet {
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 0;
 }
 
 .m-np-foreground {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   width: 100%;
