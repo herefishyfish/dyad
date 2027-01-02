@@ -365,7 +365,10 @@ export class AppComponent implements OnInit, OnDestroy {
     const tokens = this.themes.tokens();
     this.applyTokensToRoot({ ...tokens, '--fontsize': String(this.settings.get('fontSize')) }, true);
 
-    if (this.nativeAttached || !isAttachableDesktopWindow(this.desktopWindow)) return;
+    if (this.nativeAttached || !isAttachableDesktopWindow(this.desktopWindow)) {
+      maybeStartWindowsSelfTest(this.injector);
+      return;
+    }
     const win = this.desktopWindow;
 
     const attemptAttach = (): boolean => {

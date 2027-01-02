@@ -43,56 +43,121 @@ interface SelfTestShellBridge {
   EnsureBackgroundNoActivate?: () => void;
   CaptureSelfTestPngAsync?: (path: string) => Promise<string>;
   AppendSelfTestConsoleLine?: (line: string) => void;
+  WriteSelfTestText?: (path: string, content: string) => void;
   ExitSelfTest?: (exitCode: number) => void;
 }
 
-interface MasonWinUIBackendBridge {
+interface MasonSelfTestBackendBridge {
+  ExecBatch?: (cmdBytes: Uint8Array, strBytes: Uint8Array) => number;
+  ExecBatchSlice?: (cmdBytes: Uint8Array, cmdLen: number, strBytes: Uint8Array, strLen: number) => number;
+  exec?: (cmdBytes: Uint8Array, strBytes?: Uint8Array) => number;
   DumpTreeJson?: () => string;
   SimulateEvent?: (nodeId: number, eventType: string, payloadJson: string) => boolean;
-  ScrollTo?: (nodeId: number, x: number, y: number, animated: boolean) => void;
   GetScrollOffsetJson?: (nodeId: number) => string;
+  getScrollOffset?: (nodeId: number) => { x: number; y: number } | null;
   CaptureRootPng?: (pngPath: string) => string;
   GetConfiguredBackend?: () => string;
   GetBatchStatsJson?: () => string;
 }
 
+const MASON_BATCH_MAGIC = 0x4d424154; // "MBAT"
+const MASON_BATCH_VERSION = 1;
+const OP_SET_SCROLL_OPTIONS = 0x0a;
+const SCROLL_EXTRA_APPLY_SCROLL_TO = 1 << 0;
+const SCROLL_EXTRA_ANIMATED = 1 << 1;
+const EMPTY_BATCH_STRINGS = new Uint8Array(0);
+
+/**
+ * Encodes a single `MASON_BATCH_PROTOCOL v1` (`MBAT`) `OP_SET_SCROLL_OPTIONS` (0x0A)
+ * command targeting `nodeId` with `ApplyScrollTo` set, matching the exact binary
+ * wire layout consumed by WinUI 3 (`NsMasonBatchWinUIBackend.ExecBatch`) and
+ * Linux GTK4 (`__nsMasonLinuxBatch.exec`).
+ */
+function encodeScrollToBatch(nodeId: number, x: number, y: number, animated: boolean): Uint8Array {
+  const buf = new ArrayBuffer(28); // 8B MBAT header + 20B OP_SET_SCROLL_OPTIONS record
+  const view = new DataView(buf);
+  // Header: magic (u32), version (u16), reserved (u16)
+  view.setUint32(0, MASON_BATCH_MAGIC, true);
+  view.setUint16(4, MASON_BATCH_VERSION, true);
+  view.setUint16(6, 0, true);
+  // Record header: opcode (u8), flags (u8), extra (u16), nodeId (u32)
+  const extra = SCROLL_EXTRA_APPLY_SCROLL_TO | (animated ? SCROLL_EXTRA_ANIMATED : 0);
+  view.setUint8(8, OP_SET_SCROLL_OPTIONS);
+  view.setUint8(9, 0);
+  view.setUint16(10, extra, true);
+  view.setUint32(12, nodeId >>> 0, true);
+  // Payload: scrollFlags (u32), scrollX (f32), scrollY (f32)
+  view.setUint32(16, 0, true);
+  view.setFloat32(20, x, true);
+  view.setFloat32(24, y, true);
+  return new Uint8Array(buf);
+}
+
+function scrollNodeViaBatch(
+  backend: MasonSelfTestBackendBridge | undefined,
+  nodeId: number,
+  x: number,
+  y: number,
+  animated = false,
+): boolean {
+  if (!backend || nodeId <= 0) return false;
+  const cmdBytes = encodeScrollToBatch(nodeId, x, y, animated);
+  if (typeof backend.ExecBatch === 'function') {
+    return backend.ExecBatch(cmdBytes, EMPTY_BATCH_STRINGS) > 0;
+  }
+  if (typeof backend.ExecBatchSlice === 'function') {
+    return backend.ExecBatchSlice(cmdBytes, cmdBytes.byteLength, EMPTY_BATCH_STRINGS, 0) > 0;
+  }
+  if (typeof backend.exec === 'function') {
+    return backend.exec(cmdBytes, EMPTY_BATCH_STRINGS) > 0;
+  }
+  return false;
+}
+
 function getSelfTestShell(): SelfTestShellBridge | undefined {
   const g = globalThis as unknown as {
     Dyad?: { Native?: { DyadDesktopShell?: { Instance?: SelfTestShellBridge } } };
+    __dyadSelfTestShell?: SelfTestShellBridge;
   };
-  return g.Dyad?.Native?.DyadDesktopShell?.Instance;
+  return g.Dyad?.Native?.DyadDesktopShell?.Instance ?? g.__dyadSelfTestShell;
 }
 
 function getActiveMasonBackendMode(): 'modular' {
   return 'modular';
 }
 
-function getMasonWinUIBackend(): MasonWinUIBackendBridge | undefined {
+function getMasonWinUIBackend(): MasonSelfTestBackendBridge | undefined {
   const g = globalThis as unknown as {
     NativeScript?: {
       Experiment?: {
         Mason?: {
-          NsMasonBatchWinUIBackend?: MasonWinUIBackendBridge;
+          NsMasonBatchWinUIBackend?: MasonSelfTestBackendBridge;
         };
       };
     };
+    __nsMasonLinuxBatch?: MasonSelfTestBackendBridge;
   };
-  return g.NativeScript?.Experiment?.Mason?.NsMasonBatchWinUIBackend;
+  return g.NativeScript?.Experiment?.Mason?.NsMasonBatchWinUIBackend ?? g.__nsMasonLinuxBatch;
 }
 
 export function getWindowsSelfTestOutputDir(): string {
   try {
-    return (getSelfTestShell()?.GetSelfTestOutputDir?.() ?? '').trim();
+    const fromShell = (getSelfTestShell()?.GetSelfTestOutputDir?.() ?? '').trim();
+    if (fromShell) return fromShell;
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    return (proc?.env?.['DYAD_SELFTEST_OUT'] ?? '').trim();
   } catch {
     return '';
   }
 }
 
+export const getDesktopSelfTestOutputDir = getWindowsSelfTestOutputDir;
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function parseDumpTree(backend: MasonWinUIBackendBridge | undefined): MasonDumpNode[] {
+function parseDumpTree(backend: MasonSelfTestBackendBridge | undefined): MasonDumpNode[] {
   try {
     const raw = backend?.DumpTreeJson?.() ?? '[]';
     const parsed = JSON.parse(raw);
@@ -205,12 +270,18 @@ function findLargestVisibleScrollNodeId(nodes: readonly MasonDumpNode[]): number
   return bestId;
 }
 
-function readScrollOffsetY(backend: MasonWinUIBackendBridge | undefined, nodeId: number): number {
+function readScrollOffsetY(backend: MasonSelfTestBackendBridge | undefined, nodeId: number): number {
   try {
     const raw = backend?.GetScrollOffsetJson?.(nodeId);
-    if (!raw) return 0;
-    const parsed = JSON.parse(raw) as { y?: number };
-    return Number(parsed.y) || 0;
+    if (raw) {
+      const parsed = JSON.parse(raw) as { y?: number };
+      return Number(parsed.y) || 0;
+    }
+    const direct = backend?.getScrollOffset?.(nodeId);
+    if (direct && typeof direct.y === 'number') {
+      return Number(direct.y) || 0;
+    }
+    return 0;
   } catch {
     return 0;
   }
@@ -478,6 +549,8 @@ export function maybeStartWindowsSelfTest(injector: Injector): void {
   void runWindowsSelfTestAsync(injector, outDir);
 }
 
+export const maybeStartDesktopSelfTest = maybeStartWindowsSelfTest;
+
 async function runWindowsSelfTestAsync(injector: Injector, outDir: string): Promise<void> {
   const shell = getSelfTestShell();
   const backend = getMasonWinUIBackend();
@@ -588,8 +661,8 @@ async function runWindowsSelfTestAsync(injector: Injector, outDir: string): Prom
       { label: '04e-tracks-scroll-y0-return', y: 0 },
     ];
     for (const stop of trackScrollTargets) {
-      if (tracksScrollId > 0 && backend?.ScrollTo) {
-        backend.ScrollTo(tracksScrollId, 0, stop.y, false);
+      if (tracksScrollId > 0) {
+        scrollNodeViaBatch(backend, tracksScrollId, 0, stop.y, false);
       }
       await delay(320);
       const nodes = await captureShot(stop.label);
@@ -648,8 +721,8 @@ async function runWindowsSelfTestAsync(injector: Injector, outDir: string): Prom
       { label: '03b-albums-scroll-y360', y: 360 },
       { label: '03c-albums-scroll-y0-return', y: 0 },
     ]) {
-      if (albumsScrollId > 0 && backend?.ScrollTo) {
-        backend.ScrollTo(albumsScrollId, 0, stop.y, false);
+      if (albumsScrollId > 0) {
+        scrollNodeViaBatch(backend, albumsScrollId, 0, stop.y, false);
       }
       await delay(320);
       await captureShot(stop.label);
@@ -738,7 +811,13 @@ async function runWindowsSelfTestAsync(injector: Injector, outDir: string): Prom
     }
 
     // Write structured self-test report
-    const reportPath = fs ? fs.combinePath([outDir, 'selftest-report.json']) : `${outDir}\\selftest-report.json`;
+    const sep = outDir.includes('/') && !outDir.includes('\\') ? '/' : '\\';
+    const reportPath =
+      typeof shell?.WriteSelfTestText === 'function'
+        ? `${outDir}${sep}selftest-report.json`
+        : fs
+          ? fs.combinePath([outDir, 'selftest-report.json'])
+          : `${outDir}${sep}selftest-report.json`;
     const report = {
       completedAt: new Date().toISOString(),
       masonBackend: getActiveMasonBackendMode(),
@@ -757,7 +836,12 @@ async function runWindowsSelfTestAsync(injector: Injector, outDir: string): Prom
       tabTimingsMs,
       screenshots: shots,
     };
-    fs?.writeText(reportPath, JSON.stringify(report, null, 2));
+    const reportJson = JSON.stringify(report, null, 2);
+    if (typeof shell?.WriteSelfTestText === 'function') {
+      shell.WriteSelfTestText(reportPath, reportJson);
+    } else {
+      fs?.writeText(reportPath, reportJson);
+    }
     log(`Completed ${shots.length} screenshots. Report written to ${reportPath}`);
   } catch (err) {
     exitCode = 1;

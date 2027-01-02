@@ -10,6 +10,8 @@
   "scripts": {
     "desktop:windows:build": "nx run desktop:build-windows",
     "desktop:windows:run": "nx run desktop:run-windows",
+    "desktop:linux:run": "node scripts/run-dyad-linux.mjs",
+    "desktop:linux:selftest": "node scripts/run-dyad-linux.mjs --selftest-out=tmp/dyad-linux-selftest --hidden",
     "desktop:clean": "nx run desktop:clean",
     "mobile:android:build": "nx run mobile:build-android",
     "mobile:android:release": "powershell -ExecutionPolicy Bypass -File scripts/build-android-release.ps1",
