@@ -222,7 +222,7 @@ export class MobileFileSystemAdapter implements IFileSystem {
   }
 
   async readBytesAsync(filePath: string): Promise<Uint8Array> {
-    const raw = File.fromPath(filePath).readSync();
+    const raw: Uint8Array | ArrayLike<number> = File.fromPath(filePath).readSync();
     if (raw instanceof Uint8Array) {
       return raw;
     }
