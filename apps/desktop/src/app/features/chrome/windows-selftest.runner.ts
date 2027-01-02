@@ -71,13 +71,13 @@ function getMasonWinUIBackend(): MasonWinUIBackendBridge | undefined {
   const g = globalThis as unknown as {
     NativeScript?: {
       Experiment?: {
-        MasonV2?: {
+        Mason?: {
           NsMasonBatchWinUIBackend?: MasonWinUIBackendBridge;
         };
       };
     };
   };
-  return g.NativeScript?.Experiment?.MasonV2?.NsMasonBatchWinUIBackend;
+  return g.NativeScript?.Experiment?.Mason?.NsMasonBatchWinUIBackend;
 }
 
 export function getWindowsSelfTestOutputDir(): string {
@@ -176,7 +176,7 @@ function findClickableAncestorOrSelf(nodes: readonly MasonDumpNode[], node: Maso
 }
 
 function findSearchInputNodeId(nodes: readonly MasonDumpNode[]): number {
-  // Mason v2 Input opcode is 0xA4 (164)
+  // Mason Input opcode is 0xA4 (164)
   const inputs = nodes.filter(
     (n) => n.visible && n.opcode === 0xa4 && n.width > 60 && n.height >= 16 && n.height <= 48,
   );

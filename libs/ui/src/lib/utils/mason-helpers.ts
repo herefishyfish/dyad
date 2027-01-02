@@ -24,7 +24,7 @@ export interface MasonPointerEventLike {
 }
 
 /**
- * Measures a Mason v2 ViewBase / NativeScript View or standard DOM element in DIPs / CSS pixels.
+ * Measures a Mason ViewBase / NativeScript View or standard DOM element in DIPs / CSS pixels.
  */
 export function measureElementRect(el: any): ElementRectLike {
   if (!el) {

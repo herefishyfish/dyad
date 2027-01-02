@@ -1,7 +1,7 @@
 @import '../../../libs/ui/src/styles/dyad-tokens.css';
 
 /* ============================================================================
- * Dyad Mobile Experience Layer — Touch-Optimized Mason v2 Stylesheet
+ * Dyad Mobile Experience Layer — Touch-Optimized Mason Stylesheet
  * Rules strictly enforced:
  *  - NO :root, NO ::before / ::after, NO :nth-child, NO transition / transition-*
  *  - NO forward-referenced CSS variables

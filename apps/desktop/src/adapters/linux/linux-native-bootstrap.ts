@@ -15,7 +15,7 @@ import {
 } from './posix-rust-core.adapters';
 import { DyadLinuxNativeHost } from './linux-adapters';
 
-export interface MasonV2LinuxBridge {
+export interface MasonLinuxBridge {
   createNode(opcode: number): number;
   adoptWidget?(gtkWidget: unknown): number;
   destroyNode(nodeId: number): void;
@@ -69,9 +69,9 @@ interface LinuxInteropRuntime {
 interface LinuxBridgeGlobals {
   interop?: LinuxInteropRuntime;
   DyadLinuxNative?: DyadLinuxNativeHost;
-  __nsMasonLinux?: MasonV2LinuxBridge;
+  __nsMasonLinux?: MasonLinuxBridge;
 
-  /* Mason v2 Linux GTK4 (`libns_mason_v2_gtk4.so`, exact 33 C ABI symbols) */
+  /* Mason Linux GTK4 (`libns_mason_v2_gtk4.so`, exact 33 C ABI symbols) */
   ns_mason_linux_create?: () => unknown;
   ns_mason_linux_destroy?: (engine: unknown) => void;
   ns_mason_linux_create_node?: (engine: unknown, opcode: number) => number;
@@ -364,11 +364,11 @@ let cachedMasonEventCallback: unknown = null;
  * `libns_mason_v2_gtk4.so` (loaded by `@nativescript/linux` from
  * `platforms/linux/lib/x64/libns_mason_v2_gtk4.so`) and installs the
  * structured `globalThis.__nsMasonLinux` adapter matching
- * `@nativescript/core` / `packages/compat/src/mason-v2.ts`.
+ * `@nativescript/core` / `packages/compat/src/mason.ts`.
  *
  * Safe no-op on Windows, macOS, Android, iOS, Web, and unit tests.
  */
-export function bootstrapLinuxMasonV2(): boolean {
+export function bootstrapLinuxMason(): boolean {
   const g = globalThis as unknown as LinuxBridgeGlobals;
   if (g.__nsMasonLinux && typeof g.__nsMasonLinux.createNode === 'function') {
     return true;
@@ -388,7 +388,7 @@ export function bootstrapLinuxMasonV2(): boolean {
 
   let destroyed = false;
 
-  const bridge: MasonV2LinuxBridge = {
+  const bridge: MasonLinuxBridge = {
     createNode: (opcode) => Number(g.ns_mason_linux_create_node?.(engine, opcode) ?? 0) >>> 0,
     destroyNode: (nodeId) => void g.ns_mason_linux_destroy_node?.(engine, nodeId),
     appendChild: (parentId, childId) => void g.ns_mason_linux_append_child?.(engine, parentId, childId),
@@ -560,12 +560,12 @@ export function bootstrapLinuxMasonV2(): boolean {
 /**
  * Wires `@nativescript/linux` C-FFI symbols exported from `libdyad_linux_bridge.so`
  * (and dynamically loaded `libdyad_core.so`) onto `globalThis.DyadLinuxNative`,
- * and initializes Mason v2 GTK4 (`globalThis.__nsMasonLinux`) when
+ * and initializes Mason GTK4 (`globalThis.__nsMasonLinux`) when
  * `libns_mason_v2_gtk4.so` FFI symbols are present.
  * Safe no-op on Windows, macOS, Android, iOS, Web, and unit tests.
  */
 export function bootstrapLinuxNativeHost(): boolean {
-  bootstrapLinuxMasonV2();
+  bootstrapLinuxMason();
 
   const g = globalThis as unknown as LinuxBridgeGlobals;
   if (g.DyadLinuxNative) {

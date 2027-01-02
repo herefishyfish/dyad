@@ -20,7 +20,7 @@ import { DYAD_SHELL_NAV_ITEMS, ShellNavItem } from '../shell-nav';
             <span class="brand-glyph">♪</span>
           </div>
           <span class="brand-title">Dyad</span>
-          <span class="brand-pill">NativeScript + Mason v2</span>
+          <span class="brand-pill">NativeScript + Mason</span>
         </div>
 
         <nav class="top-tabs">
@@ -76,7 +76,7 @@ import { DYAD_SHELL_NAV_ITEMS, ShellNavItem } from '../shell-nav';
           <div class="main-toolbar">
             <div class="main-heading-group">
               <span class="main-heading">{{ activeTabLabel() }}</span>
-              <span class="main-subtitle">{{ albums.length }} albums · Mason v2 CSS Grid + Flex Shell</span>
+              <span class="main-subtitle">{{ albums.length }} albums · Mason CSS Grid + Flex Shell</span>
             </div>
             <div class="accent-button" (tap)="togglePlay()">
               <span class="accent-button-text">{{ isPlaying() ? 'Pause Preview' : 'Play Preview' }}</span>

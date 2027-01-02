@@ -8,9 +8,9 @@ vi.mock('@nativescript/core', () => ({
 }));
 
 import {
-  bootstrapLinuxMasonV2,
+  bootstrapLinuxMason,
   bootstrapLinuxNativeHost,
-  MasonV2LinuxBridge,
+  MasonLinuxBridge,
 } from './linux-native-bootstrap';
 import {
   DYAD_DISCORD_CLIENT_ID,
@@ -614,7 +614,7 @@ describe('Linux native adapters (@nativescript/linux + GTK4 + libdyad_core.so)',
   });
 });
 
-describe('bootstrapLinuxMasonV2() (libns_mason_v2_gtk4.so FFI -> globalThis.__nsMasonLinux)', () => {
+describe('bootstrapLinuxMason() (libns_mason_v2_gtk4.so FFI -> globalThis.__nsMasonLinux)', () => {
   const MASON_FFI_KEYS = [
     'ns_mason_linux_create',
     'ns_mason_linux_destroy',
@@ -652,7 +652,7 @@ describe('bootstrapLinuxMasonV2() (libns_mason_v2_gtk4.so FFI -> globalThis.__ns
   ] as const;
 
   const globalAny = globalThis as unknown as Record<string, unknown> & {
-    __nsMasonLinux?: MasonV2LinuxBridge;
+    __nsMasonLinux?: MasonLinuxBridge;
     interop?: unknown;
     DyadLinuxNative?: unknown;
     dyad_linux_init?: unknown;
@@ -678,7 +678,7 @@ describe('bootstrapLinuxMasonV2() (libns_mason_v2_gtk4.so FFI -> globalThis.__ns
   });
 
   it('is a safe no-op on non-Linux runtimes without ns_mason_linux_* globals', () => {
-    expect(bootstrapLinuxMasonV2()).toBe(false);
+    expect(bootstrapLinuxMason()).toBe(false);
     expect(globalAny.__nsMasonLinux).toBeUndefined();
     expect(bootstrapLinuxNativeHost()).toBe(false);
     expect(globalAny.__nsMasonLinux).toBeUndefined();
@@ -769,9 +769,9 @@ describe('bootstrapLinuxMasonV2() (libns_mason_v2_gtk4.so FFI -> globalThis.__ns
     };
     Object.assign(globalAny, ffi);
 
-    expect(bootstrapLinuxMasonV2()).toBe(true);
+    expect(bootstrapLinuxMason()).toBe(true);
     // Idempotent second call must not recreate the engine
-    expect(bootstrapLinuxMasonV2()).toBe(true);
+    expect(bootstrapLinuxMason()).toBe(true);
     expect(ffi.ns_mason_linux_create).toHaveBeenCalledTimes(1);
 
     const bridge = globalAny.__nsMasonLinux!;
@@ -856,7 +856,7 @@ describe('bootstrapLinuxMasonV2() (libns_mason_v2_gtk4.so FFI -> globalThis.__ns
     expect(globalAny.__nsMasonLinux).toBeUndefined();
   });
 
-  it('bootstrapLinuxNativeHost() invokes bootstrapLinuxMasonV2() and supports TypedArray fallback without interop', () => {
+  it('bootstrapLinuxNativeHost() invokes bootstrapLinuxMason() and supports TypedArray fallback without interop', () => {
     const engineHandle = { kind: 'NsMasonLinuxEngine' };
     globalAny.ns_mason_linux_create = vi.fn(() => engineHandle);
     globalAny.ns_mason_linux_create_node = vi.fn(() => 7);
@@ -867,7 +867,7 @@ describe('bootstrapLinuxMasonV2() (libns_mason_v2_gtk4.so FFI -> globalThis.__ns
       }
     );
 
-    // dyad_linux_init is absent -> host returns false, yet Mason v2 bridge is wired cleanly
+    // dyad_linux_init is absent -> host returns false, yet Mason bridge is wired cleanly
     expect(bootstrapLinuxNativeHost()).toBe(false);
     expect(globalAny.__nsMasonLinux).toBeDefined();
     expect(globalAny.__nsMasonLinux?.createNode(0xa0)).toBe(7);

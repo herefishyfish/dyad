@@ -7,7 +7,7 @@ import {
   runNativeScriptAngularApp,
   ɵViewUtil,
 } from '@nativescript/angular';
-import { installMasonV2 } from '@nativescript/core';
+import { installMason } from '@nativescript/core';
 
 import { bootstrapLinuxNativeHost } from './adapters/linux/linux-native-bootstrap';
 import { AppComponent } from './app/app.component';
@@ -58,7 +58,7 @@ bootstrapLinuxNativeHost();
   }
 })();
 
-installMasonV2({
+installMason({
   angular: {
     registerElement,
     isKnownView,

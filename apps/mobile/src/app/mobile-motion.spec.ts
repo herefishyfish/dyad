@@ -394,7 +394,7 @@ describe('mobile-motion', () => {
     expect(view._state().sx).toBeCloseTo(down.scale, 3);
   });
 
-  it('keeps apps/mobile/src/app.css Mason v2-safe and free of hardcoded dark surfaces', () => {
+  it('keeps apps/mobile/src/app.css Mason-safe and free of hardcoded dark surfaces', () => {
     const cssPath = resolve(__dirname, '../app.css');
     const raw = readFileSync(cssPath, 'utf-8');
     const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, '');

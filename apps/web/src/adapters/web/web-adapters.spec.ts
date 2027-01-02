@@ -203,7 +203,7 @@ describe('apps/web platform adapters & DOM bridge', () => {
 
     const { default: postcssNsToWeb, transformCssText } = await import('../../../postcss-ns-to-web.cjs');
     const plugin = postcssNsToWeb();
-    expect(plugin.postcssPlugin).toBe('ns-mason-v2-web');
+    expect(plugin.postcssPlugin).toBe('ns-mason-web');
     const convertedBorderVar = transformCssText('.card { border-width: var(--dp-border-width); padding: 8 12; }');
     expect(convertedBorderVar).toContain('border-width: var(--dp-border-width)');
     expect(convertedBorderVar).toContain('border-style: solid');

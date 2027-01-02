@@ -224,7 +224,7 @@ namespace Dyad.Native
 
         public Task<string> CaptureSelfTestPngAsync(string pngPath)
         {
-            return Task.Run(() => NativeScript.Experiment.MasonV2.NsMasonBatchWinUIBackend.CaptureRootPng(pngPath));
+            return Task.Run(() => NativeScript.Experiment.Mason.NsMasonBatchWinUIBackend.CaptureRootPng(pngPath));
         }
 
         public void AppendSelfTestConsoleLine(string line)

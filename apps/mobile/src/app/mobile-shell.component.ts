@@ -321,7 +321,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
       this.state.syncAudioPollInterval(this.state.nowPlayingOpen());
     });
 
-    // Update mini-player progress bar using GPU-only scaleX (zero Mason v2 layout passes)
+    // Update mini-player progress bar using GPU-only scaleX (zero Mason layout passes)
     effect(() => {
       const fillEl = this.miniProgressFillRef();
       const nowPlayingOpen = this.state.nowPlayingOpen();

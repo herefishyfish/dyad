@@ -5,11 +5,11 @@ const {
   normalizeMasonCssValue,
   transformMasonCssForWeb,
   transformMasonInlineStyleForWeb,
-} = require('@nativescript/core/mason-v2/web');
+} = require('@nativescript/core/mason/web');
 
 /**
- * PostCSS plugin & shared helpers delegating directly to `@nativescript/core/mason-v2/web`
- * so NativeScript/Mason v2 unitless DIP lengths (e.g. `padding: 6 12; width: 24; border-bottom-width: 1;`)
+ * PostCSS plugin & shared helpers delegating directly to `@nativescript/core/mason/web`
+ * so NativeScript/Mason unitless DIP lengths (e.g. `padding: 6 12; width: 24; border-bottom-width: 1;`)
  * adapt cleanly to valid browser CSS `px` without modifying shared NativeScript stylesheets.
  */
 const LENGTH_PROPS = MASON_WEB_LENGTH_PROPERTIES;
